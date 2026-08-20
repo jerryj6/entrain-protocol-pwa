@@ -17,6 +17,11 @@ import { currentRoute, navigate } from './routes.js';
 import { renderView, type LabViewModel } from '../ui/views.js';
 import type { HistoryRecord } from '../domain/protocol.js';
 
+
+function reportNonFatal(context: string, error: unknown): void {
+  console.warn(`[ENTRAIN] ${context}`, error);
+}
+
 interface LabState {
   active: boolean;
   trials: OmissionTrial[];
@@ -74,7 +79,10 @@ export class EntrainApp {
     this.updateController = await registerPwa(() => {
       this.updateAvailable = true;
       this.render();
-    }).catch(() => null);
+    }).catch(error => {
+      reportNonFatal('service worker registration failed', error);
+      return null;
+    });
     if (!location.hash) location.hash = '/';
     this.render();
   }
@@ -108,7 +116,7 @@ export class EntrainApp {
 
   private async onRouteChange(): Promise<void> {
     if (currentRoute() !== 'lab-omission' && this.lab.active && !this.lab.result) {
-      await this.lab.audioContext?.close().catch(() => undefined);
+      await this.lab.audioContext?.close().catch(error => reportNonFatal('Test Lab audio close failed', error));
       this.lab = this.emptyLabState();
     }
     if (currentRoute() === 'history') await this.refreshRecords();
@@ -235,8 +243,13 @@ export class EntrainApp {
       audioSampleRate: sampleRate,
       interrupted: this.sessionWasInterrupted
     };
-    await saveRecord(record);
-    await this.refreshRecords();
+    try {
+      await saveRecord(record);
+      await this.refreshRecords();
+    } catch (error) {
+      reportNonFatal('session history save failed', error);
+      this.errorMessage = 'Session completed, but local history could not be saved on this device.';
+    }
     await this.updateController?.markSessionEnded();
     navigate('/original/complete');
   }
@@ -246,7 +259,7 @@ export class EntrainApp {
       this.phase = transitionSession(this.phase, { type: 'INTERRUPT' });
       this.sessionInterrupted = true;
       this.sessionWasInterrupted = true;
-      await this.engine.suspend().catch(() => undefined);
+      await this.engine.suspend().catch(error => reportNonFatal('audio suspension failed during interruption', error));
     }
     if (document.visibilityState === 'visible' && this.phase === 'interrupted' && currentRoute() === 'original-session') this.render();
   }
@@ -306,8 +319,13 @@ export class EntrainApp {
       const endedAt = new Date().toISOString();
       const result = scoreOmissionRun(this.lab.responses, this.rateHz, this.lab.seed, this.lab.startedAt ?? endedAt, endedAt);
       this.lab.result = result;
-      await saveRecord(result);
-      await this.lab.audioContext?.close().catch(() => undefined);
+      try {
+        await saveRecord(result);
+      } catch (error) {
+        reportNonFatal('Test Lab result save failed', error);
+        this.errorMessage = 'Test complete, but the result could not be saved to local history.';
+      }
+      await this.lab.audioContext?.close().catch(error => reportNonFatal('Test Lab audio close failed', error));
       this.lab.audioContext = null;
       await this.refreshRecords();
     } else {
@@ -332,7 +350,13 @@ export class EntrainApp {
   }
 
   private async refreshRecords(): Promise<void> {
-    this.records = await getRecords().catch(() => []);
+    try {
+      this.records = await getRecords();
+    } catch (error) {
+      reportNonFatal('local history read failed', error);
+      this.records = [];
+      this.errorMessage = 'Local history storage is unavailable on this device.';
+    }
   }
 
   private emptyLabState(): LabState {

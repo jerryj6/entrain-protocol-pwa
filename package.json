@@ -3,7 +3,9 @@
   "private": true,
   "version": "0.1.0-rc.1",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
@@ -12,14 +14,24 @@
     "typecheck": "tsc -p tsconfig.json --noEmit --pretty false",
     "test": "vitest run",
     "test:fallback": "node tests/unit/run-tests.mjs",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --grep-invert '@a11y|@visual'",
     "test:e2e:fallback": "python3 tests/e2e/run_e2e.py",
-    "test:a11y": "playwright test --grep @a11y",
-    "test:visual": "playwright test --grep @visual",
+    "test:a11y": "playwright test --grep '@a11y'",
+    "test:visual": "playwright test --grep '@visual'",
     "verify:audio": "python3 tests/audio/verify_audio.py",
-    "verify:static": "python3 tools/gate_runner.py && python3 tools/check_claim_language.py . && python3 tools/check_protocol_drift.py .",
-    "verify:fallback": "npm run build:fallback && npm run test:fallback && npm run verify:audio && npm run test:e2e:fallback",
-    "verify": "npm run typecheck && npm test && npm run test:e2e && npm run test:a11y && npm run test:visual && npm run verify:audio && npm run verify:static"
+    "verify:static": "python3 tools/gate_runner.py && python3 tools/check_traceability.py && python3 tools/check_evidence_completeness.py && python3 tools/check_claim_language.py src && python3 tools/check_protocol_drift.py src && python3 tools/check_remote_dependency_policy.py src && npm run verify:manifest && npm run verify:fixation && npm run verify:offline && npm run verify:privacy && npm run verify:accessibility-static && npm run verify:performance-static && npm run verify:design && npm run verify:render",
+    "verify:fallback": "npm run verify:core && npm run test:e2e:fallback",
+    "verify": "npm run typecheck && npm test && npm run test:e2e && npm run test:a11y && npm run test:visual && npm run verify:audio && npm run verify:static",
+    "verify:manifest": "python3 tests/static/verify_manifest.py",
+    "verify:fixation": "python3 tests/static/verify_fixation.py",
+    "verify:offline": "python3 tests/static/verify_offline_shell.py",
+    "verify:privacy": "python3 tests/static/verify_no_egress.py",
+    "verify:accessibility-static": "python3 tests/static/verify_accessibility.py",
+    "verify:performance-static": "python3 tests/static/verify_performance.py",
+    "verify:design": "python3 tests/static/verify_design.py",
+    "verify:render": "python3 tests/static/verify_render.py",
+    "verify:core": "npm run build:fallback && npm run test:fallback && npm run verify:audio && npm run verify:static",
+    "test:visual:update": "playwright test --grep '@visual' --update-snapshots"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",

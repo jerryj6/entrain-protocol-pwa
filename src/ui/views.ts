@@ -198,6 +198,7 @@ function renderComplete(model: ViewModel): string {
       <div><span>Audio sample rate</span><strong>${model.completedSampleRate ? `${Math.round(model.completedSampleRate).toLocaleString()} Hz` : '—'}</strong></div>
     </div>
     <p class="completion-copy">The record stores what was played and how long this run lasted. It does not infer whether every event was consciously discriminated.</p>
+    ${model.errorMessage ? `<div class="error-banner" role="alert">${esc(model.errorMessage)}</div>` : ''}
     <div class="action-stack"><a class="primary-button button-link" href="#/lab">Open independent Test Lab</a><a class="text-link" href="#/">Return home</a></div>
   </section>`;
   return shell(model, content, { noNav: true });
@@ -235,7 +236,7 @@ function renderOmission(model: ViewModel): string {
       ${lab.playing ? `<div class="listening-state" aria-live="polite"><div class="listening-glyph" aria-hidden="true">${icon('wave')}</div><strong>Listen</strong><span>Response controls appear when the interval ends.</span></div>` : lab.awaitingResponse ? `<fieldset class="response-field"><legend>Did you detect an omission?</legend><div class="response-grid"><button type="button" class="response-button" data-action="lab-response-yes">Yes</button><button type="button" class="response-button" data-action="lab-response-no">No</button></div></fieldset>` : `<button class="primary-button" type="button" data-action="lab-play-trial">Play trial ${lab.trialIndex + 1}</button>`}
     </div>`;
   }
-  const content = `${backBar('Test Lab', '#/lab')}<section class="omission-page route-enter" aria-labelledby="omission-title"><div class="section-intro"><span class="eyebrow">Experiment 01</span><h1 id="omission-title">Omission detection.</h1></div>${body}</section>`;
+  const content = `${backBar('Test Lab', '#/lab')}<section class="omission-page route-enter" aria-labelledby="omission-title"><div class="section-intro"><span class="eyebrow">Experiment 01</span><h1 id="omission-title">Omission detection.</h1></div>${model.errorMessage ? `<div class="error-banner" role="alert">${esc(model.errorMessage)}</div>` : ''}${body}</section>`;
   return shell(model, content, { noNav: true });
 }
 
@@ -248,7 +249,7 @@ function recordCard(record: HistoryRecord): string {
 
 function renderHistory(model: ViewModel): string {
   const list = model.records.length ? model.records.map(recordCard).join('') : `<div class="empty-state"><div>${icon('history')}</div><h2>No local records yet.</h2><p>Completed Original sessions and Test Lab runs appear here on this device.</p></div>`;
-  const content = `<section class="history-page route-enter" aria-labelledby="history-title"><div class="section-heading"><div><span class="eyebrow">On this device</span><h1 id="history-title">History.</h1></div><span class="record-count">${model.records.length} record${model.records.length === 1 ? '' : 's'}</span></div><div class="history-list">${list}</div>${model.records.length ? `<div class="history-actions"><button class="secondary-button" type="button" data-action="export-json">${icon('download')} Export JSON</button><button class="secondary-button" type="button" data-action="export-csv">${icon('download')} Export CSV</button><button class="danger-button" type="button" data-action="delete-history">${icon('trash')} Delete all</button></div>` : ''}</section>`;
+  const content = `<section class="history-page route-enter" aria-labelledby="history-title"><div class="section-heading"><div><span class="eyebrow">On this device</span><h1 id="history-title">History.</h1></div><span class="record-count">${model.records.length} record${model.records.length === 1 ? '' : 's'}</span></div>${model.errorMessage ? `<div class="error-banner" role="alert">${esc(model.errorMessage)}</div>` : ''}<div class="history-list">${list}</div>${model.records.length ? `<div class="history-actions"><button class="secondary-button" type="button" data-action="export-json">${icon('download')} Export JSON</button><button class="secondary-button" type="button" data-action="export-csv">${icon('download')} Export CSV</button><button class="danger-button" type="button" data-action="delete-history">${icon('trash')} Delete all</button></div>` : ''}</section>`;
   return shell(model, content);
 }
 
