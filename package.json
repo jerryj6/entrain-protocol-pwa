@@ -1,0 +1,31 @@
+{
+  "name": "entrain-protocol-pwa",
+  "private": true,
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "build:fallback": "node tools/build_static.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false",
+    "test": "vitest run",
+    "test:fallback": "node tests/unit/run-tests.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:fallback": "python3 tests/e2e/run_e2e.py",
+    "test:a11y": "playwright test --grep @a11y",
+    "test:visual": "playwright test --grep @visual",
+    "verify:audio": "python3 tests/audio/verify_audio.py",
+    "verify:static": "python3 tools/gate_runner.py && python3 tools/check_claim_language.py . && python3 tools/check_protocol_drift.py .",
+    "verify:fallback": "npm run build:fallback && npm run test:fallback && npm run verify:audio && npm run test:e2e:fallback",
+    "verify": "npm run typecheck && npm test && npm run test:e2e && npm run test:a11y && npm run test:visual && npm run verify:audio && npm run verify:static"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "axe-core": "4.13.0",
+    "typescript": "7.0.2",
+    "vite": "8.2.1",
+    "vitest": "4.1.10"
+  }
+}
