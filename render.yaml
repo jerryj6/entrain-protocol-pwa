@@ -2,6 +2,7 @@ services:
   - type: web
     name: entrain-protocol
     runtime: static
+    branch: feat/full-build
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     autoDeployTrigger: checksPass
