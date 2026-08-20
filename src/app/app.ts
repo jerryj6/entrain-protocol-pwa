@@ -146,6 +146,7 @@ export class EntrainApp {
         case 'export-json': this.exportJson(); break;
         case 'export-csv': this.exportCsv(); break;
         case 'delete-history': await this.deleteHistory(); break;
+        case 'apply-update': await this.applyUpdate(); break;
         default: return;
       }
     } catch (error) {
@@ -347,6 +348,20 @@ export class EntrainApp {
     await deleteAllRecords();
     await this.refreshRecords();
     this.render();
+  }
+
+  private async applyUpdate(): Promise<void> {
+    if (!this.updateController) {
+      this.updateAvailable = false;
+      this.render();
+      return;
+    }
+    const activeSession = this.phase === 'running' || this.phase === 'interrupted';
+    const result = await this.updateController.applyWhenSafe(activeSession);
+    if (result === 'none') {
+      this.updateAvailable = false;
+      this.render();
+    }
   }
 
   private async refreshRecords(): Promise<void> {

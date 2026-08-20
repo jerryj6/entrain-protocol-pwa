@@ -11,6 +11,7 @@ export async function registerPwa(onUpdate: () => void): Promise<UpdateControlle
   const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
   let waiting: ServiceWorker | null = registration.waiting;
   let deferred = false;
+  let reloadOnControllerChange = false;
   const capture = (): void => {
     waiting = registration.waiting;
     if (waiting) onUpdate();
@@ -21,7 +22,10 @@ export async function registerPwa(onUpdate: () => void): Promise<UpdateControlle
       if (installing.state === 'installed' && navigator.serviceWorker.controller) capture();
     });
   });
-  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadOnControllerChange) location.reload();
+  });
+  capture();
 
   return {
     supported: true,
@@ -32,14 +36,15 @@ export async function registerPwa(onUpdate: () => void): Promise<UpdateControlle
         deferred = true;
         return 'deferred';
       }
+      reloadOnControllerChange = true;
       waiting.postMessage({ type: 'SKIP_WAITING' });
       deferred = false;
       return 'applied';
     },
     async markSessionEnded() {
       if (deferred && waiting) {
-        waiting.postMessage({ type: 'SKIP_WAITING' });
         deferred = false;
+        onUpdate();
       }
     }
   };

@@ -46,8 +46,8 @@ function statusRail(model: ViewModel): string {
   const connectivity = model.online
     ? '<span class="status-chip"><span class="status-dot" aria-hidden="true"></span>On device</span>'
     : `<span class="status-chip">${icon('offline')}Offline · ready</span>`;
-  const update = model.updateAvailable ? '<span class="status-chip">Update ready</span>' : '';
-  return `<div class="status-rail" aria-label="App status">${connectivity}${update}</div>`;
+  const update = model.updateAvailable ? '<button class="status-chip status-chip-action" type="button" data-action="apply-update" aria-label="Reload to apply app update">Reload update</button>' : '';
+  return `<div class="status-rail" aria-label="App status">${update}${connectivity}</div>`;
 }
 
 function nav(model: ViewModel): string {
