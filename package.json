@@ -4,7 +4,7 @@
   "version": "0.1.0-rc.1",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.16.0 <23"
   },
   "scripts": {
     "dev": "vite",
@@ -31,7 +31,11 @@
     "verify:design": "python3 tests/static/verify_design.py",
     "verify:render": "python3 tests/static/verify_render.py",
     "verify:core": "npm run build:fallback && npm run test:fallback && npm run verify:audio && npm run verify:static",
-    "test:visual:update": "playwright test --grep '@visual' --update-snapshots"
+    "test:visual:update": "playwright test --grep '@visual' --update-snapshots",
+    "test:runtime": "playwright test tests/e2e/original.spec.ts tests/e2e/runtime-release.spec.ts",
+    "test:privacy": "playwright test tests/e2e/privacy-network.spec.ts",
+    "test:pwa": "playwright test tests/e2e/pwa-privacy.spec.ts tests/e2e/offline-update.spec.ts",
+    "test:performance": "playwright test tests/e2e/performance.spec.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
