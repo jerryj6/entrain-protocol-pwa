@@ -7,7 +7,7 @@ function escapeCsv(value: unknown): string {
 
 export function recordsToCsv(records: readonly HistoryRecord[]): string {
   const columns = [
-    'id', 'kind', 'startedAt', 'endedAt', 'rateHz', 'durationMs', 'paradigm', 'trials',
+    'id', 'kind', 'variant', 'startedAt', 'endedAt', 'rateHz', 'levelDb', 'durationMs', 'paradigm', 'trials',
     'hits', 'misses', 'falseAlarms', 'correctRejections', 'dPrime', 'criterion', 'medianLatencyMs'
   ];
   const rows = records.map(record => columns.map(column => escapeCsv((record as unknown as Record<string, unknown>)[column])).join(','));

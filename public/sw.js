@@ -1,15 +1,17 @@
-const CACHE_NAME = 'entrain-shell-v2';
+const CACHE_NAME = 'entrain-shell-v4';
 const REQUIRED = [
   '/manifest.webmanifest', '/audio/sawtooth-processor.js',
+  '/audio/brown-noise-processor.js',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'
 ];
 const FALLBACK_MODULES = [
   '/src/main.js', '/src/styles.css', '/src/app/app.js', '/src/app/routes.js',
   '/src/domain/protocol.js', '/src/audio/engine.js', '/src/audio/sawtooth.js',
+  '/src/audio/brown-noise.js', '/src/audio/focus-engine.js', '/src/domain/timeline.js',
   '/src/lab/statistics.js', '/src/lab/omission.js', '/src/storage/db.js',
   '/src/storage/export.js', '/src/pwa/register.js', '/src/pwa/wakeLock.js',
-  '/src/ui/views.js', '/src/ui/icons.js', '/src/accessibility/preferences.js'
+  '/src/ui/views.js', '/src/ui/icons.js', '/src/ui/liquid-field.js', '/src/accessibility/preferences.js'
 ];
 
 async function cacheIfAvailable(cache, url) {

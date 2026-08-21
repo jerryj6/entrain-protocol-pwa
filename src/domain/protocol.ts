@@ -3,8 +3,14 @@ export const ORIGINAL_RATE_MAX = 20;
 export const ORIGINAL_RATE_DEFAULT = 17.5;
 export const ORIGINAL_RATE_STEP = 0.1;
 export const ORIGINAL_VARIANT = 'op_literal_sawtooth' as const;
+export const FOCUS_LEVEL_MIN = 40;
+export const FOCUS_LEVEL_MAX = 65;
+export const FOCUS_LEVEL_DEFAULT = 49;
+export const FOCUS_LEVEL_STEP = 1;
+export const FOCUS_VARIANT = 'brown_noise' as const;
 
 export type OriginalVariant = typeof ORIGINAL_VARIANT;
+export type FocusVariant = typeof FOCUS_VARIANT;
 export type SessionPhase =
   | 'idle'
   | 'preflight'
@@ -62,6 +68,15 @@ export function isOriginalRate(value: number): boolean {
   return Number.isFinite(value) && value >= ORIGINAL_RATE_MIN && value <= ORIGINAL_RATE_MAX;
 }
 
+export function clampFocusLevel(value: number): number {
+  if (!Number.isFinite(value)) return FOCUS_LEVEL_DEFAULT;
+  return Math.min(FOCUS_LEVEL_MAX, Math.max(FOCUS_LEVEL_MIN, Math.round(value)));
+}
+
+export function isFocusLevel(value: number): boolean {
+  return Number.isFinite(value) && value >= FOCUS_LEVEL_MIN && value <= FOCUS_LEVEL_MAX;
+}
+
 export interface OriginalSessionRecord {
   readonly id: string;
   readonly kind: 'original';
@@ -72,6 +87,16 @@ export interface OriginalSessionRecord {
   readonly durationMs: number;
   readonly audioSampleRate: number;
   readonly interrupted: boolean;
+}
+
+export interface FocusSessionRecord {
+  readonly id: string;
+  readonly kind: 'focus';
+  readonly variant: FocusVariant;
+  readonly levelDb: number;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationMs: number;
 }
 
 export interface TestRunRecord {
@@ -93,7 +118,8 @@ export interface TestRunRecord {
   readonly qualityFlags: readonly string[];
 }
 
-export type HistoryRecord = OriginalSessionRecord | TestRunRecord;
+export type SessionRecord = OriginalSessionRecord | FocusSessionRecord;
+export type HistoryRecord = SessionRecord | TestRunRecord;
 
 
 function isFiniteNonNegative(value: unknown): value is number {
@@ -109,16 +135,25 @@ export function isHistoryRecord(value: unknown): value is HistoryRecord {
   const record = value as Record<string, unknown>;
   if (typeof record.id !== 'string' || record.id.length === 0) return false;
   if (!isIsoDate(record.startedAt) || !isIsoDate(record.endedAt)) return false;
-  if (typeof record.rateHz !== 'number' || !isOriginalRate(record.rateHz)) return false;
 
   if (record.kind === 'original') {
-    return record.variant === ORIGINAL_VARIANT
+    return typeof record.rateHz === 'number'
+      && isOriginalRate(record.rateHz)
+      && record.variant === ORIGINAL_VARIANT
       && isFiniteNonNegative(record.durationMs)
       && isFiniteNonNegative(record.audioSampleRate)
       && typeof record.interrupted === 'boolean';
   }
 
+  if (record.kind === 'focus') {
+    return record.variant === FOCUS_VARIANT
+      && typeof record.levelDb === 'number'
+      && isFocusLevel(record.levelDb)
+      && isFiniteNonNegative(record.durationMs);
+  }
+
   if (record.kind === 'test-lab') {
+    if (typeof record.rateHz !== 'number' || !isOriginalRate(record.rateHz)) return false;
     const countFields = ['trials', 'hits', 'misses', 'falseAlarms', 'correctRejections'] as const;
     if (record.paradigm !== 'omission-detection' || !Number.isInteger(record.seed)) return false;
     if (!countFields.every(field => Number.isInteger(record[field]) && Number(record[field]) >= 0)) return false;

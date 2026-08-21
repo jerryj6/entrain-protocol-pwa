@@ -1,12 +1,17 @@
 import { ProtocolAudioEngine } from '../audio/engine.js';
+import { FocusAudioEngine } from '../audio/focus-engine.js';
 import {
+  FOCUS_LEVEL_DEFAULT,
+  clampFocusLevel,
   ORIGINAL_RATE_DEFAULT,
   clampOriginalRate,
   transitionSession,
   type OriginalSessionRecord,
   type SessionPhase,
+  type FocusSessionRecord,
   type TestRunRecord
 } from '../domain/protocol.js';
+import { buildDailyTimeline } from '../domain/timeline.js';
 import { buildOmissionTrials, playOmissionTrial, scoreOmissionRun, type OmissionTrial, type TrialResponse } from '../lab/omission.js';
 import { applyPreferences, readPreferences, savePreferences, type UiPreferences } from '../accessibility/preferences.js';
 import { deleteAllRecords, getRecordSnapshot, saveRecord } from '../storage/db.js';
@@ -15,6 +20,7 @@ import { registerPwa, type UpdateController } from '../pwa/register.js';
 import { WakeLockController, type WakeLockStatus } from '../pwa/wakeLock.js';
 import { currentRoute, navigate } from './routes.js';
 import { renderView, type LabViewModel } from '../ui/views.js';
+import { mountLiquidFields } from '../ui/liquid-field.js';
 import type { HistoryRecord } from '../domain/protocol.js';
 
 
@@ -39,6 +45,7 @@ interface LabState {
 export class EntrainApp {
   private readonly root: HTMLElement;
   private readonly engine = new ProtocolAudioEngine();
+  private readonly focusEngine = new FocusAudioEngine();
   private readonly wakeLock: WakeLockController;
   private updateController: UpdateController | null = null;
   private updateAvailable = false;
@@ -57,6 +64,11 @@ export class EntrainApp {
   private online = navigator.onLine;
   private wakeStatus: WakeLockStatus = 'idle';
   private lab: LabState = this.emptyLabState();
+  private focusActive = false;
+  private focusInterrupted = false;
+  private focusLevelDb = FOCUS_LEVEL_DEFAULT;
+  private focusStartedAt: string | null = null;
+  private focusStartedPerformance: number | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -118,9 +130,15 @@ export class EntrainApp {
       completedDurationMs: this.completedDurationMs,
       completedSampleRate: this.completedSampleRate,
       records: this.records,
+      timeline: buildDailyTimeline(this.records),
       preferences: this.preferences,
-      lab: labView
+      lab: labView,
+      focusActive: this.focusActive,
+      focusInterrupted: this.focusInterrupted,
+      focusLevelDb: this.focusLevelDb,
+      focusStartedAt: this.focusStartedAt
     });
+    mountLiquidFields(this.root);
   }
 
   private async onRouteChange(): Promise<void> {
@@ -142,11 +160,16 @@ export class EntrainApp {
       switch (action) {
         case 'rate-down': this.setRate(this.rateHz - 0.1); break;
         case 'rate-up': this.setRate(this.rateHz + 0.1); break;
+        case 'focus-level-down': this.setFocusLevel(this.focusLevelDb - 1); break;
+        case 'focus-level-up': this.setFocusLevel(this.focusLevelDb + 1); break;
         case 'open-preflight': this.openPreflight(); break;
         case 'calibrate': await this.calibrate(); break;
         case 'start-session': await this.startSession(); break;
         case 'stop-session': await this.stopSession(); break;
         case 'resume-session': await this.resumeSession(); break;
+        case 'start-focus': await this.startFocus(); break;
+        case 'stop-focus': await this.stopFocus(); break;
+        case 'resume-focus': await this.resumeFocus(); break;
         case 'lab-begin': this.beginLab(); break;
         case 'lab-play-trial': await this.playLabTrial(); break;
         case 'lab-response-yes': await this.respondLab(true); break;
@@ -166,7 +189,9 @@ export class EntrainApp {
 
   private onInput(event: Event): void {
     const input = event.target;
-    if (input instanceof HTMLInputElement && input.id === 'rate-slider') this.setRate(Number(input.value));
+    if (!(input instanceof HTMLInputElement)) return;
+    if (input.id === 'rate-slider') this.setRate(Number(input.value));
+    if (input.id === 'focus-level') this.setFocusLevel(Number(input.value));
   }
 
   private onChange(event: Event): void {
@@ -203,6 +228,18 @@ export class EntrainApp {
     }
   }
 
+  private setFocusLevel(value: number): void {
+    this.focusLevelDb = clampFocusLevel(value);
+    this.focusEngine.setLevel(this.focusLevelDb);
+    const readout = this.root.querySelector('#focus-level-value');
+    const slider = this.root.querySelector<HTMLInputElement>('#focus-level');
+    if (readout) readout.textContent = `${this.focusLevelDb} dB`;
+    if (slider) {
+      slider.value = String(this.focusLevelDb);
+      slider.setAttribute('aria-valuetext', `${this.focusLevelDb} dB device-level reference`);
+    }
+  }
+
   private openPreflight(): void {
     if (this.phase !== 'idle' && this.phase !== 'completed' && this.phase !== 'aborted') this.phase = 'idle';
     if (this.phase === 'completed' || this.phase === 'aborted') this.phase = transitionSession(this.phase, { type: 'RESET' });
@@ -222,6 +259,7 @@ export class EntrainApp {
   }
 
   private async startSession(): Promise<void> {
+    if (this.focusActive) throw new Error('Stop Focus before starting ENTRAIN.');
     if (this.phase !== 'ready') throw new Error('Run the quiet preflight check first.');
     this.phase = transitionSession(this.phase, { type: 'START' });
     const snapshot = await this.engine.start(this.rateHz);
@@ -276,7 +314,13 @@ export class EntrainApp {
       this.render();
       await this.engine.suspend().catch(error => reportNonFatal('audio suspension failed during interruption', error));
     }
+    if (document.visibilityState === 'hidden' && this.focusActive) {
+      this.focusInterrupted = true;
+      this.render();
+      await this.focusEngine.suspend().catch(error => reportNonFatal('focus audio suspension failed during interruption', error));
+    }
     if (document.visibilityState === 'visible' && this.phase === 'interrupted' && currentRoute() === 'original-session') this.render();
+    if (document.visibilityState === 'visible' && this.focusActive) this.render();
   }
 
   private async resumeSession(): Promise<void> {
@@ -286,6 +330,51 @@ export class EntrainApp {
     this.phase = transitionSession(this.phase, { type: 'RESUMED' });
     this.sessionInterrupted = false;
     void this.wakeLock.request();
+    this.render();
+  }
+
+  private async startFocus(): Promise<void> {
+    if (this.phase === 'running' || this.phase === 'interrupted') throw new Error('Stop ENTRAIN before starting Focus.');
+    const snapshot = await this.focusEngine.start(this.focusLevelDb);
+    this.focusActive = true;
+    this.focusInterrupted = false;
+    this.focusStartedAt = new Date().toISOString();
+    this.focusStartedPerformance = performance.now();
+    this.errorMessage = snapshot.implementation ? null : 'Focus audio could not start on this device.';
+    this.render();
+  }
+
+  private async resumeFocus(): Promise<void> {
+    if (!this.focusActive || !this.focusInterrupted) return;
+    await this.focusEngine.resume();
+    this.focusInterrupted = false;
+    this.render();
+  }
+
+  private async stopFocus(): Promise<void> {
+    if (!this.focusActive) return;
+    await this.focusEngine.stop();
+    const endedAt = new Date().toISOString();
+    const record: FocusSessionRecord = {
+      id: crypto.randomUUID(),
+      kind: 'focus',
+      variant: 'brown_noise',
+      levelDb: this.focusLevelDb,
+      startedAt: this.focusStartedAt ?? endedAt,
+      endedAt,
+      durationMs: Math.max(0, performance.now() - (this.focusStartedPerformance ?? performance.now()))
+    };
+    this.focusActive = false;
+    this.focusInterrupted = false;
+    this.focusStartedAt = null;
+    this.focusStartedPerformance = null;
+    try {
+      await saveRecord(record);
+      await this.refreshRecords();
+    } catch (error) {
+      reportNonFatal('focus history save failed', error);
+      this.errorMessage = 'Focus completed, but local history could not be saved on this device.';
+    }
     this.render();
   }
 

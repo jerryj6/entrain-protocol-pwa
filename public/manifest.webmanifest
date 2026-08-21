@@ -2,7 +2,7 @@
   "id": "/",
   "name": "ENTRAIN — Protocol Instrument",
   "short_name": "ENTRAIN",
-  "description": "A local-first sensory protocol instrument with a separate psychophysics Test Lab.",
+  "description": "A local-first audio instrument for ENTRAIN sessions, brown noise focus, and a private session timeline.",
   "start_url": "/#/?source=homescreen",
   "scope": "/",
   "display": "standalone",

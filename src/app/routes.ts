@@ -4,6 +4,7 @@ export type Route =
   | 'original-preflight'
   | 'original-session'
   | 'original-complete'
+  | 'focus'
   | 'lab'
   | 'lab-omission'
   | 'history'
@@ -16,10 +17,14 @@ const routes: Readonly<Record<string, Route>> = {
   '/original/preflight': 'original-preflight',
   '/original/session': 'original-session',
   '/original/complete': 'original-complete',
-  '/lab': 'lab',
-  '/lab/omission': 'lab-omission',
+  '/focus': 'focus',
+  // Legacy links land on the focused product surface; the retired test lab
+  // is intentionally no longer reachable as a visible mode.
+  '/lab': 'focus',
+  '/lab/omission': 'focus',
   '/history': 'history',
-  '/research': 'research',
+  '/timeline': 'history',
+  '/research': 'history',
   '/settings': 'settings'
 };
 
