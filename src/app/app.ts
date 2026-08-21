@@ -54,6 +54,7 @@ export class EntrainApp {
   private completedSampleRate: number | null = null;
   private records: HistoryRecord[] = [];
   private preferences: UiPreferences;
+  private online = navigator.onLine;
   private wakeStatus: WakeLockStatus = 'idle';
   private lab: LabState = this.emptyLabState();
 
@@ -68,22 +69,30 @@ export class EntrainApp {
   }
 
   async start(): Promise<void> {
-    await this.refreshRecords();
     window.addEventListener('hashchange', () => this.onRouteChange());
-    window.addEventListener('online', () => this.render());
-    window.addEventListener('offline', () => this.render());
+    window.addEventListener('online', () => {
+      this.online = true;
+      this.render();
+    });
+    window.addEventListener('offline', () => {
+      this.online = false;
+      this.render();
+    });
     document.addEventListener('visibilitychange', () => void this.onVisibilityChange());
     this.root.addEventListener('click', event => void this.onClick(event));
     this.root.addEventListener('input', event => this.onInput(event));
     this.root.addEventListener('change', event => this.onChange(event));
-    this.updateController = await registerPwa(() => {
+    if (!location.hash) location.hash = '/';
+    this.render();
+    const pwaRegistration = registerPwa(() => {
       this.updateAvailable = true;
       this.render();
     }).catch(error => {
       reportNonFatal('service worker registration failed', error);
       return null;
     });
-    if (!location.hash) location.hash = '/';
+    await this.refreshRecords();
+    this.updateController = await pwaRegistration;
     this.render();
   }
 
@@ -99,7 +108,7 @@ export class EntrainApp {
     this.root.innerHTML = renderView({
       route: currentRoute(),
       rateHz: this.rateHz,
-      online: navigator.onLine,
+      online: this.online,
       updateAvailable: this.updateAvailable,
       wakeLock: this.wakeStatus,
       canStartSession: this.phase === 'ready',
@@ -264,6 +273,7 @@ export class EntrainApp {
       this.phase = transitionSession(this.phase, { type: 'INTERRUPT' });
       this.sessionInterrupted = true;
       this.sessionWasInterrupted = true;
+      this.render();
       await this.engine.suspend().catch(error => reportNonFatal('audio suspension failed during interruption', error));
     }
     if (document.visibilityState === 'visible' && this.phase === 'interrupted' && currentRoute() === 'original-session') this.render();
