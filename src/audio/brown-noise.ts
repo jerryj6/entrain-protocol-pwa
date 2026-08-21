@@ -4,11 +4,7 @@ export interface BrownNoiseOptions {
   readonly gain?: number;
 }
 
-/**
- * Creates a short loopable brown-noise buffer for browsers where the
- * AudioWorklet is unavailable. The output is deliberately bounded and the
- * loop fades at both ends to avoid a click at the seam.
- */
+/** Creates a bounded brown-noise sample sequence for numerical tests and previews. */
 export function renderBrownNoise(options: BrownNoiseOptions): Float32Array<ArrayBuffer> {
   const sampleCount = Math.max(1, Math.round(options.sampleRate * options.durationSeconds));
   const gain = Math.max(0, Math.min(0.25, options.gain ?? 0.08));

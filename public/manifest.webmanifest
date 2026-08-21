@@ -2,7 +2,7 @@
   "id": "/",
   "name": "ENTRAIN — Protocol Instrument",
   "short_name": "ENTRAIN",
-  "description": "A local-first audio instrument for ENTRAIN sessions, brown noise focus, and a private session timeline.",
+  "description": "A minimal ENTRAIN protocol instrument with live brown noise focus.",
   "start_url": "/#/?source=homescreen",
   "scope": "/",
   "display": "standalone",

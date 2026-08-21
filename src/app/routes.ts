@@ -13,19 +13,19 @@ export type Route =
 
 const routes: Readonly<Record<string, Route>> = {
   '/': 'home',
-  '/original': 'original-setup',
-  '/original/preflight': 'original-preflight',
+  '/original': 'home',
+  '/original/preflight': 'home',
   '/original/session': 'original-session',
-  '/original/complete': 'original-complete',
+  '/original/complete': 'home',
   '/focus': 'focus',
   // Legacy links land on the focused product surface; the retired test lab
   // is intentionally no longer reachable as a visible mode.
   '/lab': 'focus',
   '/lab/omission': 'focus',
-  '/history': 'history',
-  '/timeline': 'history',
-  '/research': 'history',
-  '/settings': 'settings'
+  '/history': 'home',
+  '/timeline': 'home',
+  '/research': 'home',
+  '/settings': 'home'
 };
 
 export function currentRoute(): Route {

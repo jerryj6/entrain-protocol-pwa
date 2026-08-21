@@ -2,30 +2,38 @@ import { ProtocolAudioEngine } from '../audio/engine.js';
 import { FocusAudioEngine } from '../audio/focus-engine.js';
 import {
   FOCUS_LEVEL_DEFAULT,
+  FOCUS_LEVEL_PRESETS,
   clampFocusLevel,
   ORIGINAL_RATE_DEFAULT,
+  ORIGINAL_RATE_STEP,
   clampOriginalRate,
   transitionSession,
-  type OriginalSessionRecord,
   type SessionPhase,
-  type FocusSessionRecord,
   type TestRunRecord
 } from '../domain/protocol.js';
-import { buildDailyTimeline } from '../domain/timeline.js';
 import { buildOmissionTrials, playOmissionTrial, scoreOmissionRun, type OmissionTrial, type TrialResponse } from '../lab/omission.js';
 import { applyPreferences, readPreferences, savePreferences, type UiPreferences } from '../accessibility/preferences.js';
-import { deleteAllRecords, getRecordSnapshot, saveRecord } from '../storage/db.js';
-import { downloadText, recordsToCsv } from '../storage/export.js';
 import { registerPwa, type UpdateController } from '../pwa/register.js';
 import { WakeLockController, type WakeLockStatus } from '../pwa/wakeLock.js';
 import { currentRoute, navigate } from './routes.js';
 import { renderView, type LabViewModel } from '../ui/views.js';
 import { mountLiquidFields } from '../ui/liquid-field.js';
-import type { HistoryRecord } from '../domain/protocol.js';
+import { mountNoiseTraces } from '../ui/noise-trace.js';
 
 
 function reportNonFatal(context: string, error: unknown): void {
   console.warn(`[ENTRAIN] ${context}`, error);
+}
+
+function sawtoothPath(rateHz: number, width = 720, low = 166, high = 54): string {
+  const cycles = Math.round(rateHz / ORIGINAL_RATE_STEP) * ORIGINAL_RATE_STEP;
+  const period = width / cycles;
+  let path = `M0 ${low}`;
+  for (let cycle = 0; cycle < cycles; cycle += 1) {
+    const end = Math.min(width, (cycle + 1) * period);
+    path += ` L${end.toFixed(2)} ${high} L${end.toFixed(2)} ${low}`;
+  }
+  return path;
 }
 
 interface LabState {
@@ -53,13 +61,7 @@ export class EntrainApp {
   private phase: SessionPhase = 'idle';
   private calibrationMessage: string | null = null;
   private errorMessage: string | null = null;
-  private sessionStartedAt: string | null = null;
-  private sessionStartedPerformance: number | null = null;
   private sessionInterrupted = false;
-  private sessionWasInterrupted = false;
-  private completedDurationMs: number | null = null;
-  private completedSampleRate: number | null = null;
-  private records: HistoryRecord[] = [];
   private preferences: UiPreferences;
   private online = navigator.onLine;
   private wakeStatus: WakeLockStatus = 'idle';
@@ -67,8 +69,7 @@ export class EntrainApp {
   private focusActive = false;
   private focusInterrupted = false;
   private focusLevelDb = FOCUS_LEVEL_DEFAULT;
-  private focusStartedAt: string | null = null;
-  private focusStartedPerformance: number | null = null;
+  private focusLevelPreset = 1;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -103,7 +104,6 @@ export class EntrainApp {
       reportNonFatal('service worker registration failed', error);
       return null;
     });
-    await this.refreshRecords();
     this.updateController = await pwaRegistration;
     this.render();
   }
@@ -123,22 +123,24 @@ export class EntrainApp {
       online: this.online,
       updateAvailable: this.updateAvailable,
       wakeLock: this.wakeStatus,
-      canStartSession: this.phase === 'ready',
+      canStartSession: this.phase === 'idle' || this.phase === 'completed' || this.phase === 'aborted',
       sessionInterrupted: this.sessionInterrupted,
       calibrationMessage: this.calibrationMessage,
       errorMessage: this.errorMessage,
-      completedDurationMs: this.completedDurationMs,
-      completedSampleRate: this.completedSampleRate,
-      records: this.records,
-      timeline: buildDailyTimeline(this.records),
+      completedDurationMs: null,
+      completedSampleRate: null,
+      records: [],
+      timeline: [],
       preferences: this.preferences,
       lab: labView,
       focusActive: this.focusActive,
       focusInterrupted: this.focusInterrupted,
       focusLevelDb: this.focusLevelDb,
-      focusStartedAt: this.focusStartedAt
+      focusLevelPreset: this.focusLevelPreset,
+      focusStartedAt: null
     });
     mountLiquidFields(this.root);
+    mountNoiseTraces(this.root);
   }
 
   private async onRouteChange(): Promise<void> {
@@ -146,7 +148,6 @@ export class EntrainApp {
       await this.lab.audioContext?.close().catch(error => reportNonFatal('Test Lab audio close failed', error));
       this.lab = this.emptyLabState();
     }
-    if (currentRoute() === 'history') await this.refreshRecords();
     this.render();
     requestAnimationFrame(() => document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true }));
   }
@@ -158,10 +159,8 @@ export class EntrainApp {
     this.errorMessage = null;
     try {
       switch (action) {
-        case 'rate-down': this.setRate(this.rateHz - 0.1); break;
-        case 'rate-up': this.setRate(this.rateHz + 0.1); break;
-        case 'focus-level-down': this.setFocusLevel(this.focusLevelDb - 1); break;
-        case 'focus-level-up': this.setFocusLevel(this.focusLevelDb + 1); break;
+        case 'rate-down': this.setRate(this.rateHz - ORIGINAL_RATE_STEP); break;
+        case 'rate-up': this.setRate(this.rateHz + ORIGINAL_RATE_STEP); break;
         case 'open-preflight': this.openPreflight(); break;
         case 'calibrate': await this.calibrate(); break;
         case 'start-session': await this.startSession(); break;
@@ -175,9 +174,6 @@ export class EntrainApp {
         case 'lab-response-yes': await this.respondLab(true); break;
         case 'lab-response-no': await this.respondLab(false); break;
         case 'lab-reset': this.lab = this.emptyLabState(); this.render(); break;
-        case 'export-json': this.exportJson(); break;
-        case 'export-csv': this.exportCsv(); break;
-        case 'delete-history': await this.deleteHistory(); break;
         case 'apply-update': await this.applyUpdate(); break;
         default: return;
       }
@@ -226,17 +222,19 @@ export class EntrainApp {
       slider.value = this.rateHz.toFixed(1);
       slider.setAttribute('aria-valuetext', `${this.rateHz.toFixed(1)} hertz`);
     }
+    this.root.querySelectorAll<SVGPathElement>('[data-sawtooth-path]').forEach(path => {
+      path.setAttribute('d', sawtoothPath(this.rateHz));
+    });
   }
 
   private setFocusLevel(value: number): void {
-    this.focusLevelDb = clampFocusLevel(value);
+    this.focusLevelPreset = Math.min(FOCUS_LEVEL_PRESETS.length - 1, Math.max(0, Math.round(value)));
+    this.focusLevelDb = clampFocusLevel(FOCUS_LEVEL_PRESETS[this.focusLevelPreset]?.levelDb ?? FOCUS_LEVEL_DEFAULT);
     this.focusEngine.setLevel(this.focusLevelDb);
-    const readout = this.root.querySelector('#focus-level-value');
     const slider = this.root.querySelector<HTMLInputElement>('#focus-level');
-    if (readout) readout.textContent = `${this.focusLevelDb} dB`;
     if (slider) {
-      slider.value = String(this.focusLevelDb);
-      slider.setAttribute('aria-valuetext', `${this.focusLevelDb} dB device-level reference`);
+      slider.value = String(this.focusLevelPreset);
+      slider.setAttribute('aria-valuetext', FOCUS_LEVEL_PRESETS[this.focusLevelPreset]?.label ?? 'Medium');
     }
   }
 
@@ -260,15 +258,17 @@ export class EntrainApp {
 
   private async startSession(): Promise<void> {
     if (this.focusActive) throw new Error('Stop Focus before starting ENTRAIN.');
-    if (this.phase !== 'ready') throw new Error('Run the quiet preflight check first.');
-    this.phase = transitionSession(this.phase, { type: 'START' });
-    const snapshot = await this.engine.start(this.rateHz);
+    if (this.phase === 'completed' || this.phase === 'aborted') this.phase = transitionSession(this.phase, { type: 'RESET' });
+    if (this.phase !== 'idle') throw new Error('ENTRAIN is already active.');
+    this.phase = transitionSession(this.phase, { type: 'DIRECT_START' });
+    try {
+      await this.engine.start(this.rateHz);
+    } catch (error) {
+      this.phase = 'idle';
+      throw error;
+    }
     this.phase = transitionSession(this.phase, { type: 'STARTED' });
-    this.sessionStartedAt = new Date().toISOString();
-    this.sessionStartedPerformance = performance.now();
     this.sessionInterrupted = false;
-    this.sessionWasInterrupted = false;
-    this.completedSampleRate = snapshot.sampleRate;
     void this.wakeLock.request();
     await this.updateController?.applyWhenSafe(true);
     navigate('/original/session');
@@ -280,37 +280,16 @@ export class EntrainApp {
     await this.engine.stop();
     await this.wakeLock.release();
     this.phase = transitionSession(this.phase, { type: 'STOPPED' });
-    const endedAt = new Date().toISOString();
-    const durationMs = Math.max(0, performance.now() - (this.sessionStartedPerformance ?? performance.now()));
-    this.completedDurationMs = durationMs;
-    const sampleRate = this.completedSampleRate ?? this.engine.snapshot().sampleRate ?? 0;
-    const record: OriginalSessionRecord = {
-      id: crypto.randomUUID(),
-      kind: 'original',
-      variant: 'op_literal_sawtooth',
-      rateHz: this.rateHz,
-      startedAt: this.sessionStartedAt ?? endedAt,
-      endedAt,
-      durationMs,
-      audioSampleRate: sampleRate,
-      interrupted: this.sessionWasInterrupted
-    };
-    try {
-      await saveRecord(record);
-      await this.refreshRecords();
-    } catch (error) {
-      reportNonFatal('session history save failed', error);
-      this.errorMessage = 'Session completed, but local history could not be saved on this device.';
-    }
+    this.phase = transitionSession(this.phase, { type: 'RESET' });
+    this.sessionInterrupted = false;
     await this.updateController?.markSessionEnded();
-    navigate('/original/complete');
+    navigate('/');
   }
 
   private async onVisibilityChange(): Promise<void> {
     if (document.visibilityState === 'hidden' && this.phase === 'running') {
       this.phase = transitionSession(this.phase, { type: 'INTERRUPT' });
       this.sessionInterrupted = true;
-      this.sessionWasInterrupted = true;
       this.render();
       await this.engine.suspend().catch(error => reportNonFatal('audio suspension failed during interruption', error));
     }
@@ -338,8 +317,6 @@ export class EntrainApp {
     const snapshot = await this.focusEngine.start(this.focusLevelDb);
     this.focusActive = true;
     this.focusInterrupted = false;
-    this.focusStartedAt = new Date().toISOString();
-    this.focusStartedPerformance = performance.now();
     this.errorMessage = snapshot.implementation ? null : 'Focus audio could not start on this device.';
     this.render();
   }
@@ -354,27 +331,8 @@ export class EntrainApp {
   private async stopFocus(): Promise<void> {
     if (!this.focusActive) return;
     await this.focusEngine.stop();
-    const endedAt = new Date().toISOString();
-    const record: FocusSessionRecord = {
-      id: crypto.randomUUID(),
-      kind: 'focus',
-      variant: 'brown_noise',
-      levelDb: this.focusLevelDb,
-      startedAt: this.focusStartedAt ?? endedAt,
-      endedAt,
-      durationMs: Math.max(0, performance.now() - (this.focusStartedPerformance ?? performance.now()))
-    };
     this.focusActive = false;
     this.focusInterrupted = false;
-    this.focusStartedAt = null;
-    this.focusStartedPerformance = null;
-    try {
-      await saveRecord(record);
-      await this.refreshRecords();
-    } catch (error) {
-      reportNonFatal('focus history save failed', error);
-      this.errorMessage = 'Focus completed, but local history could not be saved on this device.';
-    }
     this.render();
   }
 
@@ -423,33 +381,11 @@ export class EntrainApp {
       const endedAt = new Date().toISOString();
       const result = scoreOmissionRun(this.lab.responses, this.rateHz, this.lab.seed, this.lab.startedAt ?? endedAt, endedAt);
       this.lab.result = result;
-      try {
-        await saveRecord(result);
-      } catch (error) {
-        reportNonFatal('Test Lab result save failed', error);
-        this.errorMessage = 'Test complete, but the result could not be saved to local history.';
-      }
       await this.lab.audioContext?.close().catch(error => reportNonFatal('Test Lab audio close failed', error));
       this.lab.audioContext = null;
-      await this.refreshRecords();
     } else {
       this.lab.currentIndex += 1;
     }
-    this.render();
-  }
-
-  private exportJson(): void {
-    downloadText(`entrain-history-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), records: this.records }, null, 2));
-  }
-
-  private exportCsv(): void {
-    downloadText(`entrain-history-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8', recordsToCsv(this.records));
-  }
-
-  private async deleteHistory(): Promise<void> {
-    if (!confirm('Delete all ENTRAIN history stored on this device? This cannot be undone.')) return;
-    await deleteAllRecords();
-    await this.refreshRecords();
     this.render();
   }
 
@@ -464,20 +400,6 @@ export class EntrainApp {
     if (result === 'none') {
       this.updateAvailable = false;
       this.render();
-    }
-  }
-
-  private async refreshRecords(): Promise<void> {
-    try {
-      const snapshot = await getRecordSnapshot();
-      this.records = snapshot.records;
-      if (snapshot.invalidCount > 0) {
-        this.errorMessage = `${snapshot.invalidCount} invalid local record${snapshot.invalidCount === 1 ? ' was' : 's were'} ignored.`;
-      }
-    } catch (error) {
-      reportNonFatal('local history read failed', error);
-      this.records = [];
-      this.errorMessage = 'Local history storage is unavailable on this device.';
     }
   }
 

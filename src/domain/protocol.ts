@@ -1,12 +1,17 @@
 export const ORIGINAL_RATE_MIN = 15;
 export const ORIGINAL_RATE_MAX = 20;
 export const ORIGINAL_RATE_DEFAULT = 17.5;
-export const ORIGINAL_RATE_STEP = 0.1;
+export const ORIGINAL_RATE_STEP = 0.5;
 export const ORIGINAL_VARIANT = 'op_literal_sawtooth' as const;
 export const FOCUS_LEVEL_MIN = 40;
 export const FOCUS_LEVEL_MAX = 65;
 export const FOCUS_LEVEL_DEFAULT = 49;
 export const FOCUS_LEVEL_STEP = 1;
+export const FOCUS_LEVEL_PRESETS = [
+  { label: 'Quiet', levelDb: 46 },
+  { label: 'Medium', levelDb: 49 },
+  { label: 'Loud', levelDb: 52 }
+] as const;
 export const FOCUS_VARIANT = 'brown_noise' as const;
 
 export type OriginalVariant = typeof ORIGINAL_VARIANT;
@@ -29,6 +34,7 @@ export type SessionEvent =
   | { type: 'BEGIN_CALIBRATION' }
   | { type: 'CALIBRATION_DONE' }
   | { type: 'START' }
+  | { type: 'DIRECT_START' }
   | { type: 'STARTED' }
   | { type: 'INTERRUPT' }
   | { type: 'RESUME' }
@@ -39,7 +45,7 @@ export type SessionEvent =
   | { type: 'RESET' };
 
 const transitions: Readonly<Record<SessionPhase, Readonly<Partial<Record<SessionEvent['type'], SessionPhase>>>>> = {
-  idle: { OPEN_PREFLIGHT: 'preflight' },
+  idle: { OPEN_PREFLIGHT: 'preflight', DIRECT_START: 'starting' },
   preflight: { BEGIN_CALIBRATION: 'calibrating', ABORT: 'aborted' },
   calibrating: { CALIBRATION_DONE: 'ready', ABORT: 'aborted' },
   ready: { START: 'starting', ABORT: 'aborted' },
@@ -61,11 +67,14 @@ export function transitionSession(phase: SessionPhase, event: SessionEvent): Ses
 export function clampOriginalRate(value: number): number {
   if (!Number.isFinite(value)) return ORIGINAL_RATE_DEFAULT;
   const clamped = Math.min(ORIGINAL_RATE_MAX, Math.max(ORIGINAL_RATE_MIN, value));
-  return Math.round(clamped * 10) / 10;
+  return Math.round(clamped / ORIGINAL_RATE_STEP) * ORIGINAL_RATE_STEP;
 }
 
 export function isOriginalRate(value: number): boolean {
-  return Number.isFinite(value) && value >= ORIGINAL_RATE_MIN && value <= ORIGINAL_RATE_MAX;
+  return Number.isFinite(value)
+    && value >= ORIGINAL_RATE_MIN
+    && value <= ORIGINAL_RATE_MAX
+    && Math.abs(value / ORIGINAL_RATE_STEP - Math.round(value / ORIGINAL_RATE_STEP)) < 1e-9;
 }
 
 export function clampFocusLevel(value: number): number {

@@ -1,14 +1,14 @@
 import { clampFocusLevel } from '../domain/protocol.js';
-import { focusGainForLevel, renderBrownNoise } from './brown-noise.js';
+import { focusGainForLevel } from './brown-noise.js';
 
 export interface FocusEngineSnapshot {
   readonly state: 'idle' | 'running' | 'suspended';
   readonly levelDb: number;
   readonly sampleRate: number | null;
-  readonly implementation: 'audio-worklet' | 'buffer-loop' | null;
+  readonly implementation: 'audio-worklet' | 'script-processor' | null;
 }
 
-type FocusSource = AudioWorkletNode | AudioBufferSourceNode;
+type FocusSource = AudioWorkletNode | ScriptProcessorNode;
 
 export class FocusAudioEngine {
   private context: AudioContext | null = null;
@@ -33,18 +33,23 @@ export class FocusAudioEngine {
       source = new AudioWorkletNode(context, 'brown-noise', { outputChannelCount: [2] });
       this.implementation = 'audio-worklet';
     } catch {
-      const buffer = context.createBuffer(2, Math.round(context.sampleRate * 8), context.sampleRate);
-      const mono = renderBrownNoise({ sampleRate: context.sampleRate, durationSeconds: 8, gain: 1 });
-      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) buffer.copyToChannel(mono, channel);
-      const loop = context.createBufferSource();
-      loop.buffer = buffer;
-      loop.loop = true;
-      source = loop;
-      this.implementation = 'buffer-loop';
+      const processor = context.createScriptProcessor(1024, 0, 2);
+      let brown = 0;
+      processor.onaudioprocess = event => {
+        for (let channelIndex = 0; channelIndex < event.outputBuffer.numberOfChannels; channelIndex += 1) {
+          const channel = event.outputBuffer.getChannelData(channelIndex);
+          for (let index = 0; index < channel.length; index += 1) {
+            const white = Math.random() * 2 - 1;
+            brown = (brown + white * 0.02) / 1.02;
+            channel[index] = Math.max(-1, Math.min(1, brown * 3.5 * 0.08));
+          }
+        }
+      };
+      source = processor;
+      this.implementation = 'script-processor';
     }
 
     source.connect(gain);
-    if (this.implementation === 'buffer-loop') (source as AudioBufferSourceNode).start(now);
     this.source = source;
     this.gainNode = gain;
     return this.snapshot();
@@ -76,10 +81,8 @@ export class FocusAudioEngine {
     gain.gain.setValueAtTime(gain.gain.value, now);
     gain.gain.linearRampToValueAtTime(0, now + 0.18);
     await new Promise<void>(resolve => window.setTimeout(resolve, 190));
+    if ('onaudioprocess' in source) (source as ScriptProcessorNode).onaudioprocess = null;
     source.disconnect();
-    if (this.implementation === 'buffer-loop') {
-      try { (source as AudioBufferSourceNode).stop(); } catch { /* already stopped */ }
-    }
     gain.disconnect();
     this.source = null;
     this.gainNode = null;

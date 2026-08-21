@@ -1,4 +1,4 @@
-const CACHE_NAME = 'entrain-shell-v4';
+const CACHE_NAME = 'entrain-shell-v5';
 const REQUIRED = [
   '/manifest.webmanifest', '/audio/sawtooth-processor.js',
   '/audio/brown-noise-processor.js',
@@ -8,10 +8,11 @@ const REQUIRED = [
 const FALLBACK_MODULES = [
   '/src/main.js', '/src/styles.css', '/src/app/app.js', '/src/app/routes.js',
   '/src/domain/protocol.js', '/src/audio/engine.js', '/src/audio/sawtooth.js',
-  '/src/audio/brown-noise.js', '/src/audio/focus-engine.js', '/src/domain/timeline.js',
-  '/src/lab/statistics.js', '/src/lab/omission.js', '/src/storage/db.js',
-  '/src/storage/export.js', '/src/pwa/register.js', '/src/pwa/wakeLock.js',
-  '/src/ui/views.js', '/src/ui/icons.js', '/src/ui/liquid-field.js', '/src/accessibility/preferences.js'
+  '/src/audio/brown-noise.js', '/src/audio/focus-engine.js',
+  '/src/lab/statistics.js', '/src/lab/omission.js',
+  '/src/pwa/register.js', '/src/pwa/wakeLock.js',
+  '/src/ui/views.js', '/src/ui/liquid-field.js', '/src/ui/noise-trace.js',
+  '/src/accessibility/preferences.js'
 ];
 
 async function cacheIfAvailable(cache, url) {
