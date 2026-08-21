@@ -1,5 +1,7 @@
 import { clampOriginalRate } from '../domain/protocol.js';
 
+export type PcmSamples = Float32Array<ArrayBuffer>;
+
 export interface RenderOptions {
   readonly rateHz: number;
   readonly sampleRate: number;
@@ -13,7 +15,7 @@ export function sawtoothSample(rateHz: number, sampleRate: number, sampleIndex: 
   return 2 * phase - 1;
 }
 
-export function renderSawtooth(options: RenderOptions): Float32Array {
+export function renderSawtooth(options: RenderOptions): PcmSamples {
   const rateHz = clampOriginalRate(options.rateHz);
   const gain = Math.max(0, Math.min(0.25, options.gain ?? 0.08));
   const sampleCount = Math.max(1, Math.round(options.sampleRate * options.durationSeconds));
