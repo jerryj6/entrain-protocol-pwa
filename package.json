@@ -19,7 +19,7 @@
     "test:e2e:fallback": "python3 tests/e2e/run_e2e.py",
     "test:a11y": "playwright test --grep '@a11y'",
     "test:visual": "playwright test --grep '@visual'",
-    "verify:audio": "python3 tests/audio/verify_audio.py",
+    "verify:audio": "npm run build:fallback && python3 tests/audio/verify_audio.py",
     "verify:static": "python3 tools/gate_runner.py && python3 tools/check_traceability.py && python3 tools/check_evidence_completeness.py && python3 tools/check_claim_language.py src && python3 tools/check_protocol_drift.py src && python3 tools/check_remote_dependency_policy.py src && npm run verify:security && npm run verify:ci && npm run verify:manifest && npm run verify:fixation && npm run verify:offline && npm run verify:privacy && npm run verify:accessibility-static && npm run verify:performance-static && npm run verify:design && npm run verify:render",
     "verify:fallback": "npm run verify:core && npm run test:e2e:fallback",
     "verify": "npm run typecheck && npm test && npm run test:e2e && npm run test:a11y && npm run test:visual && npm run verify:audio && npm run verify:static",
