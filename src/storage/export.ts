@@ -20,6 +20,11 @@ export function downloadText(filename: string, mime: string, contents: string): 
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
+  anchor.hidden = true;
+  document.body.append(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  anchor.remove();
+  // Safari/WebKit can consume the object URL asynchronously after click().
+  // Revoke on a later task instead of invalidating it synchronously.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

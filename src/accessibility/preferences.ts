@@ -21,8 +21,10 @@ export function readPreferences(): UiPreferences {
 }
 
 export function savePreferences(preferences: UiPreferences): void {
-  localStorage.setItem(KEY, JSON.stringify(preferences));
+  // Apply immediately even if persistence is unavailable (private mode, quota,
+  // managed storage policy). Callers can surface the persistence error.
   applyPreferences(preferences);
+  localStorage.setItem(KEY, JSON.stringify(preferences));
 }
 
 export function applyPreferences(preferences: UiPreferences): void {

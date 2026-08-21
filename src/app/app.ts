@@ -9,7 +9,7 @@ import {
 } from '../domain/protocol.js';
 import { buildOmissionTrials, playOmissionTrial, scoreOmissionRun, type OmissionTrial, type TrialResponse } from '../lab/omission.js';
 import { applyPreferences, readPreferences, savePreferences, type UiPreferences } from '../accessibility/preferences.js';
-import { deleteAllRecords, getRecords, saveRecord } from '../storage/db.js';
+import { deleteAllRecords, getRecordSnapshot, saveRecord } from '../storage/db.js';
 import { downloadText, recordsToCsv } from '../storage/export.js';
 import { registerPwa, type UpdateController } from '../pwa/register.js';
 import { WakeLockController, type WakeLockStatus } from '../pwa/wakeLock.js';
@@ -163,20 +163,24 @@ export class EntrainApp {
   private onChange(event: Event): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
+    this.errorMessage = null;
     if (input.name === 'appearance') {
       const appearance = input.value === 'dark' || input.value === 'light' ? input.value : 'system';
       this.preferences = { ...this.preferences, appearance };
-      savePreferences(this.preferences);
-      this.render();
     } else if (input.dataset.setting === 'highContrast') {
       this.preferences = { ...this.preferences, highContrast: input.checked };
-      savePreferences(this.preferences);
-      this.render();
     } else if (input.dataset.setting === 'reducedTransparency') {
       this.preferences = { ...this.preferences, reducedTransparency: input.checked };
-      savePreferences(this.preferences);
-      this.render();
+    } else {
+      return;
     }
+    try {
+      savePreferences(this.preferences);
+    } catch (error) {
+      reportNonFatal('preference persistence failed', error);
+      this.errorMessage = 'This appearance change is active for now, but could not be saved on this device.';
+    }
+    this.render();
   }
 
   private setRate(value: number): void {
@@ -366,7 +370,11 @@ export class EntrainApp {
 
   private async refreshRecords(): Promise<void> {
     try {
-      this.records = await getRecords();
+      const snapshot = await getRecordSnapshot();
+      this.records = snapshot.records;
+      if (snapshot.invalidCount > 0) {
+        this.errorMessage = `${snapshot.invalidCount} invalid local record${snapshot.invalidCount === 1 ? ' was' : 's were'} ignored.`;
+      }
     } catch (error) {
       reportNonFatal('local history read failed', error);
       this.records = [];

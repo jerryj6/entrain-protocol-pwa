@@ -20,7 +20,7 @@
     "test:a11y": "playwright test --grep '@a11y'",
     "test:visual": "playwright test --grep '@visual'",
     "verify:audio": "python3 tests/audio/verify_audio.py",
-    "verify:static": "python3 tools/gate_runner.py && python3 tools/check_traceability.py && python3 tools/check_evidence_completeness.py && python3 tools/check_claim_language.py src && python3 tools/check_protocol_drift.py src && python3 tools/check_remote_dependency_policy.py src && npm run verify:manifest && npm run verify:fixation && npm run verify:offline && npm run verify:privacy && npm run verify:accessibility-static && npm run verify:performance-static && npm run verify:design && npm run verify:render",
+    "verify:static": "python3 tools/gate_runner.py && python3 tools/check_traceability.py && python3 tools/check_evidence_completeness.py && python3 tools/check_claim_language.py src && python3 tools/check_protocol_drift.py src && python3 tools/check_remote_dependency_policy.py src && npm run verify:security && npm run verify:manifest && npm run verify:fixation && npm run verify:offline && npm run verify:privacy && npm run verify:accessibility-static && npm run verify:performance-static && npm run verify:design && npm run verify:render",
     "verify:fallback": "npm run verify:core && npm run test:e2e:fallback",
     "verify": "npm run typecheck && npm test && npm run test:e2e && npm run test:a11y && npm run test:visual && npm run verify:audio && npm run verify:static",
     "verify:manifest": "python3 tests/static/verify_manifest.py",
@@ -36,7 +36,8 @@
     "test:runtime": "playwright test tests/e2e/original.spec.ts tests/e2e/runtime-release.spec.ts",
     "test:privacy": "playwright test tests/e2e/privacy-network.spec.ts",
     "test:pwa": "playwright test tests/e2e/pwa-privacy.spec.ts tests/e2e/offline-update.spec.ts",
-    "test:performance": "playwright test tests/e2e/performance.spec.ts"
+    "test:performance": "playwright test tests/e2e/performance.spec.ts",
+    "verify:security": "python3 tests/static/verify_security.py"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
