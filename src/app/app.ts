@@ -105,6 +105,9 @@ export class EntrainApp {
       return null;
     });
     this.updateController = await pwaRegistration;
+    // Apply a waiting deployment immediately while no audio session is active.
+    // During a session, the controller defers activation until the session ends.
+    await this.updateController?.applyWhenSafe(false);
     this.render();
   }
 

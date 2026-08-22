@@ -1,4 +1,4 @@
-const CACHE_NAME = 'entrain-shell-v5';
+const CACHE_NAME = 'entrain-shell-v6-live';
 const REQUIRED = [
   '/manifest.webmanifest', '/audio/sawtooth-processor.js',
   '/audio/brown-noise-processor.js',
@@ -17,7 +17,7 @@ const FALLBACK_MODULES = [
 
 async function cacheIfAvailable(cache, url) {
   try {
-    const response = await fetch(url, { cache: 'reload' });
+    const response = await fetch(new Request(url, { cache: 'no-store' }));
     if (response.ok) await cache.put(url, response);
   } catch {
     // Optional compatibility asset. Required app-shell failures are caught by
@@ -27,8 +27,12 @@ async function cacheIfAvailable(cache, url) {
 
 async function installShell() {
   const cache = await caches.open(CACHE_NAME);
-  await cache.addAll(REQUIRED);
-  const indexResponse = await fetch('/index.html', { cache: 'reload' });
+  await Promise.all(REQUIRED.map(async url => {
+    const response = await fetch(new Request(url, { cache: 'no-store' }));
+    if (!response.ok) throw new Error(`Unable to fetch required asset: ${url}`);
+    await cache.put(url, response);
+  }));
+  const indexResponse = await fetch(new Request('/index.html', { cache: 'no-store' }));
   if (!indexResponse.ok) throw new Error('Unable to fetch application shell');
   const html = await indexResponse.clone().text();
   await cache.put('/index.html', indexResponse.clone());
@@ -39,7 +43,7 @@ async function installShell() {
 }
 
 self.addEventListener('install', event => {
-  event.waitUntil(installShell());
+  event.waitUntil(installShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -58,17 +62,25 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(response => {
-        if (!response || response.status !== 200) return response;
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+    (async () => {
+      try {
+        // Always ask Render for the current response first. The Cache API is
+        // only an offline fallback, so a deployed shell or asset cannot stay
+        // authoritative merely because this PWA saw it once before.
+        const liveRequest = new Request(event.request, { cache: 'no-store' });
+        const response = await fetch(liveRequest);
+        if (response?.ok && url.pathname !== '/sw.js') {
+          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(event.request, response.clone())));
+        }
         return response;
-      }).catch(async () => {
-        if (event.request.mode === 'navigate') return (await caches.match('/index.html')) ?? Response.error();
+      } catch {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') {
+          return (await caches.match('/index.html')) ?? (await caches.match('/')) ?? Response.error();
+        }
         return Response.error();
-      });
-    })
+      }
+    })()
   );
 });

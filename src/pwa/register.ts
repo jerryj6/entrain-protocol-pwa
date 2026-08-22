@@ -8,9 +8,11 @@ export async function registerPwa(onUpdate: () => void): Promise<UpdateControlle
   if (!('serviceWorker' in navigator)) {
     return { supported: false, async applyWhenSafe() { return 'none'; }, async markSessionEnded() {} };
   }
-  const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  const registration = await navigator.serviceWorker.register('/sw.js', {
+    scope: '/',
+    updateViaCache: 'none'
+  });
   let waiting: ServiceWorker | null = registration.waiting;
-  let deferred = false;
   let reloadOnControllerChange = false;
   const capture = (): void => {
     waiting = registration.waiting;
@@ -25,26 +27,45 @@ export async function registerPwa(onUpdate: () => void): Promise<UpdateControlle
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (reloadOnControllerChange) location.reload();
   });
+  const checkForUpdate = async (): Promise<void> => {
+    try {
+      await registration.update();
+      capture();
+    } catch {
+      // Offline launches continue using the last known shell and retry on the
+      // next foreground/online transition.
+    }
+  };
+  window.addEventListener('online', () => { void checkForUpdate(); });
+  window.addEventListener('pageshow', () => { void checkForUpdate(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void checkForUpdate();
+  });
   capture();
+  await checkForUpdate();
+
+  const activateWaiting = (): boolean => {
+    if (!waiting) return false;
+    reloadOnControllerChange = true;
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    return true;
+  };
 
   return {
     supported: true,
     async applyWhenSafe(activeSession: boolean) {
       capture();
       if (!waiting) return 'none';
-      if (activeSession) {
-        deferred = true;
-        return 'deferred';
-      }
-      reloadOnControllerChange = true;
-      waiting.postMessage({ type: 'SKIP_WAITING' });
-      deferred = false;
+      if (activeSession) return 'deferred';
+      activateWaiting();
       return 'applied';
     },
     async markSessionEnded() {
-      if (deferred && waiting) {
-        deferred = false;
-        onUpdate();
+      // A worker may finish installing while audio is active, after the
+      // earlier applyWhenSafe(true) call. Apply any waiting worker now that
+      // the session boundary has ended.
+      if (waiting) {
+        activateWaiting();
       }
     }
   };
