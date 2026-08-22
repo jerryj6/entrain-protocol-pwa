@@ -969,3 +969,13 @@ body { background: var(--bg-canvas); color: var(--text-primary); letter-spacing:
 @media (prefers-reduced-motion: reduce) {
   .trace-line, .trace-sweep, .liquid-stage::before, .glass-plane::before, .focus-cloud { animation: none !important; }
 }
+
+:root[data-appearance="light"] .liquid-stage { background: linear-gradient(142deg, #e4e8ec 0%, #eef0f2 48%, #e1e2e9 100%); }
+:root[data-appearance="light"] .glass-backdrop { background: linear-gradient(142deg, #e4e8ec 0%, #eef0f2 48%, #e1e2e9 100%); }
+:root[data-appearance="light"] .focus-stage .glass-backdrop { background: linear-gradient(142deg, #ebe8f2 0%, #eef0f2 48%, #e3e6ec 100%); }
+:root[data-appearance="light"] .glass-plane { border-color: rgba(20,24,32,.16); background: linear-gradient(120deg, rgba(255,255,255,.7), rgba(255,255,255,.22) 48%, rgba(255,255,255,.6)); }
+:root[data-appearance="light"] .session-rate { color: rgba(20,24,32,.62); }
+:root[data-appearance="light"] .session-rate strong { color: rgba(20,24,32,.9); }
+:root[data-appearance="light"] .session-rate span { color: rgba(20,24,32,.48); }
+:root[data-appearance="light"] .session-frame { background: #f5f6f7; color: #131519; }
+:root[data-appearance="light"] .anchor-point { background: #16181c; box-shadow: 0 0 14px rgba(30,32,38,.35), 0 0 42px rgba(83,142,0,.16); }
