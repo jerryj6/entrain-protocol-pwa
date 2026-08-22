@@ -44,7 +44,7 @@ const fragmentSource = `
   float field(vec2 p, float t) {
     float value = 0.0;
     float amplitude = 0.55;
-    for (int i = 0; i < 4; i += 1) {
+    for (int i = 0; i < 3; i += 1) {
       value += noise(p + vec2(t * 0.12, -t * 0.08)) * amplitude;
       p = p * 2.02 + vec2(7.0, 11.0);
       amplitude *= 0.5;
@@ -137,11 +137,12 @@ function createLiquidField(canvas: HTMLCanvasElement, tone: LiquidTone): Mounted
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const deterministic = navigator.webdriver;
   let frame = 0;
+  let lastDrawAt = 0;
   let startedAt = performance.now();
 
   const resize = (): void => {
     const rect = canvas.getBoundingClientRect();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.35);
     const width = Math.max(1, Math.round(rect.width * pixelRatio));
     const height = Math.max(1, Math.round(rect.height * pixelRatio));
     if (canvas.width === width && canvas.height === height) return;
@@ -151,6 +152,11 @@ function createLiquidField(canvas: HTMLCanvasElement, tone: LiquidTone): Mounted
   };
 
   const draw = (now: number): void => {
+    if (lastDrawAt !== 0 && now - lastDrawAt < 1000 / 30) {
+      if (!deterministic && !reduceMotion.matches && document.visibilityState === 'visible') frame = requestAnimationFrame(draw);
+      return;
+    }
+    lastDrawAt = now;
     resize();
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);

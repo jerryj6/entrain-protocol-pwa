@@ -106,11 +106,13 @@ function renderHome(model: ViewModel): string {
   const content = `<section class="instrument-home route-enter" aria-label="ENTRAIN" data-testid="entrain-tab">
     <div class="glass-instrument entrain-instrument">
       <div class="liquid-stage entrain-stage" aria-hidden="true">
+        <div class="glass-backdrop"></div>
         <canvas class="liquid-canvas" data-liquid-canvas data-liquid-tone="entrain"></canvas>
         <div class="glass-plane"></div>
         <svg class="trace-plot" viewBox="0 0 720 220" preserveAspectRatio="none">
           <path class="trace-line" data-sawtooth-path="actual" d="${trace}" />
         </svg>
+        <span class="trace-sweep" aria-hidden="true"></span>
       </div>
       <div class="rate-readout" aria-live="polite"><strong id="rate-value">${model.rateHz.toFixed(1)}</strong><span>Hz</span></div>
       <fieldset class="instrument-control-fieldset"><legend class="visually-hidden">ENTRAIN rate</legend><input id="rate-slider" class="precision-slider" type="range" min="15" max="20" step="0.5" value="${model.rateHz.toFixed(1)}" aria-label="ENTRAIN rate" aria-valuetext="${model.rateHz.toFixed(1)} hertz" /></fieldset>
@@ -136,6 +138,7 @@ function renderFocus(model: ViewModel): string {
   const content = `<section class="instrument-home focus-home route-enter" aria-label="Focus" data-testid="focus-tab">
     <div class="glass-instrument focus-instrument">
       <div class="liquid-stage focus-stage" aria-hidden="true">
+        <div class="glass-backdrop"></div>
         <canvas class="liquid-canvas" data-liquid-canvas data-liquid-tone="focus"></canvas>
         <canvas class="noise-trace" data-noise-trace></canvas>
         <div class="glass-plane"></div>
@@ -152,6 +155,7 @@ function renderFocus(model: ViewModel): string {
 function renderSession(model: ViewModel): string {
   // The point itself will not change.
   const content = `<section class="session-field" aria-labelledby="session-title" data-testid="session-field">
+    <div class="session-rate" aria-label="${model.rateHz.toFixed(1)} hertz"><strong>${model.rateHz.toFixed(1)}</strong><span>Hz</span></div>
     <div class="anchor-stage"><h1 id="session-title" class="visually-hidden">ENTRAIN active session</h1><div class="anchor-point" data-testid="anchor-point" role="img" aria-label="Stationary visual point"></div></div>
     <div class="session-controls">${model.sessionInterrupted ? '<button class="primary-button resume-button" type="button" data-action="resume-session" aria-label="Resume ENTRAIN">Resume</button>' : '<button class="stop-button" type="button" data-action="stop-session" data-testid="stop-session" aria-label="End ENTRAIN">×</button>'}</div>
   </section>`;

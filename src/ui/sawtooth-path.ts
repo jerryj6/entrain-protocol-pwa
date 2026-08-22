@@ -4,7 +4,7 @@ const DISPLAY_SECONDS = 1;
 const EPSILON = 1e-6;
 
 /** Draws the exact one-second ramp/reset window used by the audio sawtooth. */
-export function sawtoothPath(rateHz: number, width = 720, low = 166, high = 54): string {
+export function sawtoothPath(rateHz: number, width = 720, low = 148, high = 72): string {
   const cycles = clampOriginalRate(rateHz) * DISPLAY_SECONDS;
   const period = width / cycles;
   let path = `M0 ${low}`;

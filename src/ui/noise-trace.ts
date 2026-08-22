@@ -13,7 +13,7 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
   const pointCount = 144;
   const values = new Float32Array(pointCount);
   const state = createBrownNoiseState();
-  let focusFrame = 0;
+  let focusTimer = 0;
   let lastSampleAt = performance.now();
   let seed = 0x9e3779b9;
   const deterministic = navigator.webdriver;
@@ -33,7 +33,7 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
 
   const resize = (): void => {
     const rect = canvas.getBoundingClientRect();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.35);
     const width = Math.max(1, Math.round(rect.width * pixelRatio));
     const height = Math.max(1, Math.round(rect.height * pixelRatio));
     if (canvas.width === width && canvas.height === height) return;
@@ -63,7 +63,11 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
     context.restore();
   };
 
-  const tick = (): void => {
+  const schedule = (): void => {
+    if (!deterministic && !reduceMotion.matches && document.visibilityState === 'visible') focusTimer = window.setTimeout(tick, 84);
+  };
+
+  function tick(): void {
     const now = performance.now();
     const sampleInterval = 84;
     const steps = Math.min(4, Math.floor((now - lastSampleAt) / sampleInterval));
@@ -75,17 +79,17 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
       lastSampleAt += steps * sampleInterval;
       draw();
     }
-    if (!deterministic && !reduceMotion.matches && document.visibilityState === 'visible') focusFrame = requestAnimationFrame(tick);
-  };
+    schedule();
+  }
 
   const onVisibilityChange = (): void => {
     if (document.visibilityState === 'visible') {
       lastSampleAt = performance.now();
-      if (!deterministic && !reduceMotion.matches && focusFrame === 0) focusFrame = requestAnimationFrame(tick);
+      if (!deterministic && !reduceMotion.matches && focusTimer === 0) schedule();
     }
-    if (document.visibilityState !== 'visible' && focusFrame !== 0) {
-      cancelAnimationFrame(focusFrame);
-      focusFrame = 0;
+    if (document.visibilityState !== 'visible' && focusTimer !== 0) {
+      window.clearTimeout(focusTimer);
+      focusTimer = 0;
     }
   };
 
@@ -93,11 +97,11 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
   resizeObserver.observe(canvas);
   document.addEventListener('visibilitychange', onVisibilityChange);
   draw();
-  if (!deterministic && !reduceMotion.matches && document.visibilityState === 'visible') focusFrame = requestAnimationFrame(tick);
+  if (!deterministic && !reduceMotion.matches && document.visibilityState === 'visible') schedule();
 
   return {
     destroy(): void {
-      if (focusFrame !== 0) cancelAnimationFrame(focusFrame);
+      if (focusTimer !== 0) window.clearTimeout(focusTimer);
       resizeObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
     }

@@ -19,6 +19,8 @@ import { currentRoute, navigate } from './routes.js';
 import { renderView, type LabViewModel } from '../ui/views.js';
 import { mountLiquidFields } from '../ui/liquid-field.js';
 import { mountNoiseTraces } from '../ui/noise-trace.js';
+import { mountLiquidGlass } from '../ui/liquid-glass.js';
+import { haptic } from '../ui/haptics.js';
 import { sawtoothPath } from '../ui/sawtooth-path.js';
 
 
@@ -82,7 +84,11 @@ export class EntrainApp {
       this.render();
     });
     document.addEventListener('visibilitychange', () => void this.onVisibilityChange());
-    this.root.addEventListener('click', event => void this.onClick(event));
+    this.root.addEventListener('click', event => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('.audio-tab')) haptic(5);
+      void this.onClick(event);
+    });
     this.root.addEventListener('input', event => this.onInput(event));
     this.root.addEventListener('change', event => this.onChange(event));
     if (!location.hash) location.hash = '/';
@@ -134,6 +140,7 @@ export class EntrainApp {
     });
     mountLiquidFields(this.root);
     mountNoiseTraces(this.root);
+    mountLiquidGlass(this.root);
   }
 
   private async onRouteChange(): Promise<void> {
@@ -150,6 +157,7 @@ export class EntrainApp {
     if (!target) return;
     const action = target.dataset.action;
     this.errorMessage = null;
+    if (action !== 'apply-update' && action !== 'lab-play-trial') haptic(action?.startsWith('stop-') ? 12 : 8);
     try {
       switch (action) {
         case 'rate-down': this.setRate(this.rateHz - ORIGINAL_RATE_STEP); break;
@@ -179,8 +187,14 @@ export class EntrainApp {
   private onInput(event: Event): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
-    if (input.id === 'rate-slider') this.setRate(Number(input.value));
-    if (input.id === 'focus-level') this.setFocusLevel(Number(input.value));
+    if (input.id === 'rate-slider') {
+      this.setRate(Number(input.value));
+      haptic(4);
+    }
+    if (input.id === 'focus-level') {
+      this.setFocusLevel(Number(input.value));
+      haptic(4);
+    }
   }
 
   private onChange(event: Event): void {
