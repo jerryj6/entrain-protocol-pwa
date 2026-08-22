@@ -43,6 +43,7 @@
   "devDependencies": {
     "@playwright/test": "1.62.1",
     "axe-core": "4.13.0",
+    "patch-package": "8.0.1",
     "typescript": "7.0.2",
     "vite": "8.2.1",
     "vitest": "4.1.10"
