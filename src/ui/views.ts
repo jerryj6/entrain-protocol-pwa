@@ -3,6 +3,7 @@ import { FOCUS_LEVEL_PRESETS } from '../domain/protocol.js';
 import type { Route } from '../app/routes.js';
 import type { WakeLockStatus } from '../pwa/wakeLock.js';
 import type { UiPreferences } from '../accessibility/preferences.js';
+import { sawtoothPath } from './sawtooth-path.js';
 
 export interface ViewModel {
   readonly route: Route;
@@ -100,27 +101,14 @@ export function renderView(model: ViewModel): string {
   }
 }
 
-function sawtoothPath(rateHz: number, width = 720, low = 166, high = 54): string {
-  const cycles = Math.round(rateHz / 0.5) * 0.5;
-  const period = width / cycles;
-  let path = `M0 ${low}`;
-  for (let cycle = 0; cycle < cycles; cycle += 1) {
-    const end = Math.min(width, (cycle + 1) * period);
-    path += ` L${end.toFixed(2)} ${high} L${end.toFixed(2)} ${low}`;
-  }
-  return path;
-}
-
 function renderHome(model: ViewModel): string {
   const trace = sawtoothPath(model.rateHz);
-  const content = `<section class="instrument-home route-enter" aria-labelledby="home-title" data-testid="entrain-tab">
-    <div class="instrument-heading"><h1 id="home-title">Entrain</h1><p>/x/ protocol</p></div>
+  const content = `<section class="instrument-home route-enter" aria-label="ENTRAIN" data-testid="entrain-tab">
     <div class="glass-instrument entrain-instrument">
       <div class="liquid-stage entrain-stage" aria-hidden="true">
         <canvas class="liquid-canvas" data-liquid-canvas data-liquid-tone="entrain"></canvas>
         <div class="glass-plane"></div>
         <svg class="trace-plot" viewBox="0 0 720 220" preserveAspectRatio="none">
-          <path class="trace-line trace-line-soft" data-sawtooth-path="soft" d="${trace}" />
           <path class="trace-line" data-sawtooth-path="actual" d="${trace}" />
         </svg>
       </div>
@@ -145,8 +133,7 @@ function renderFocus(model: ViewModel): string {
       ? '<button class="primary-button focus-start" type="button" data-action="resume-focus" data-testid="focus-resume">Resume</button>'
       : '<button class="stop-button focus-stop" type="button" data-action="stop-focus" data-testid="focus-stop" aria-label="Stop Focus">×</button>';
   const labels = FOCUS_LEVEL_PRESETS.map(preset => `<span>${preset.label}</span>`).join('');
-  const content = `<section class="instrument-home focus-home route-enter" aria-labelledby="focus-title" data-testid="focus-tab">
-    <div class="instrument-heading"><h1 id="focus-title">Focus</h1><p>/x/ brown noise</p></div>
+  const content = `<section class="instrument-home focus-home route-enter" aria-label="Focus" data-testid="focus-tab">
     <div class="glass-instrument focus-instrument">
       <div class="liquid-stage focus-stage" aria-hidden="true">
         <canvas class="liquid-canvas" data-liquid-canvas data-liquid-tone="focus"></canvas>

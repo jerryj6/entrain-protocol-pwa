@@ -1,3 +1,5 @@
+import { createBrownNoiseState, nextBrownNoiseSample } from '../audio/brown-noise.js';
+
 interface MountedNoiseTrace {
   destroy(): void;
 }
@@ -10,8 +12,9 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
 
   const pointCount = 144;
   const values = new Float32Array(pointCount);
-  let brown = 0;
+  const state = createBrownNoiseState();
   let focusFrame = 0;
+  let lastSampleAt = performance.now();
   let seed = 0x9e3779b9;
   const deterministic = navigator.webdriver;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -23,8 +26,7 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
 
   const nextSample = (): number => {
     const white = (deterministic ? random() : Math.random()) * 2 - 1;
-    brown = (brown + white * 0.055) / 1.02;
-    return Math.max(-1, Math.min(1, brown * 2.7));
+    return nextBrownNoiseSample(state, white, 48_000);
   };
 
   for (let index = 0; index < values.length; index += 1) values[index] = nextSample();
@@ -62,15 +64,25 @@ function createNoiseTrace(canvas: HTMLCanvasElement): MountedNoiseTrace | null {
   };
 
   const tick = (): void => {
-    values.copyWithin(0, 2);
-    values[values.length - 2] = nextSample();
-    values[values.length - 1] = nextSample();
-    draw();
+    const now = performance.now();
+    const sampleInterval = 84;
+    const steps = Math.min(4, Math.floor((now - lastSampleAt) / sampleInterval));
+    if (steps > 0) {
+      for (let step = 0; step < steps; step += 1) {
+        values.copyWithin(0, 1);
+        values[values.length - 1] = nextSample();
+      }
+      lastSampleAt += steps * sampleInterval;
+      draw();
+    }
     if (!deterministic && !reduceMotion.matches && document.visibilityState === 'visible') focusFrame = requestAnimationFrame(tick);
   };
 
   const onVisibilityChange = (): void => {
-    if (document.visibilityState === 'visible' && !deterministic && !reduceMotion.matches && focusFrame === 0) focusFrame = requestAnimationFrame(tick);
+    if (document.visibilityState === 'visible') {
+      lastSampleAt = performance.now();
+      if (!deterministic && !reduceMotion.matches && focusFrame === 0) focusFrame = requestAnimationFrame(tick);
+    }
     if (document.visibilityState !== 'visible' && focusFrame !== 0) {
       cancelAnimationFrame(focusFrame);
       focusFrame = 0;

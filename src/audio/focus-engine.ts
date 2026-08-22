@@ -1,5 +1,10 @@
 import { clampFocusLevel } from '../domain/protocol.js';
-import { focusGainForLevel } from './brown-noise.js';
+import {
+  BROWN_NOISE_TUNING,
+  createBrownNoiseState,
+  focusGainForLevel,
+  nextBrownNoiseSample
+} from './brown-noise.js';
 
 export interface FocusEngineSnapshot {
   readonly state: 'idle' | 'running' | 'suspended';
@@ -30,18 +35,25 @@ export class FocusAudioEngine {
     let source: FocusSource;
     try {
       await context.audioWorklet.addModule('/audio/brown-noise-processor.js');
-      source = new AudioWorkletNode(context, 'brown-noise', { outputChannelCount: [2] });
+      source = new AudioWorkletNode(context, 'brown-noise', {
+        outputChannelCount: [2],
+        parameterData: {
+          depth: BROWN_NOISE_TUNING.depthHz,
+          lowPassCutoff: BROWN_NOISE_TUNING.lowPassCutoffHz,
+          speed: BROWN_NOISE_TUNING.speedHz,
+          level: BROWN_NOISE_TUNING.level
+        }
+      });
       this.implementation = 'audio-worklet';
     } catch {
       const processor = context.createScriptProcessor(1024, 0, 2);
-      let brown = 0;
+      const state = createBrownNoiseState();
       processor.onaudioprocess = event => {
-        for (let channelIndex = 0; channelIndex < event.outputBuffer.numberOfChannels; channelIndex += 1) {
-          const channel = event.outputBuffer.getChannelData(channelIndex);
-          for (let index = 0; index < channel.length; index += 1) {
-            const white = Math.random() * 2 - 1;
-            brown = (brown + white * 0.02) / 1.02;
-            channel[index] = Math.max(-1, Math.min(1, brown * 3.5 * 0.08));
+        const output = event.outputBuffer;
+        for (let index = 0; index < output.length; index += 1) {
+          const sample = nextBrownNoiseSample(state, Math.random() * 2 - 1, output.sampleRate);
+          for (let channelIndex = 0; channelIndex < output.numberOfChannels; channelIndex += 1) {
+            output.getChannelData(channelIndex)[index] = sample;
           }
         }
       };

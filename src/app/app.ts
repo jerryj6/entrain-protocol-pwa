@@ -19,21 +19,11 @@ import { currentRoute, navigate } from './routes.js';
 import { renderView, type LabViewModel } from '../ui/views.js';
 import { mountLiquidFields } from '../ui/liquid-field.js';
 import { mountNoiseTraces } from '../ui/noise-trace.js';
+import { sawtoothPath } from '../ui/sawtooth-path.js';
 
 
 function reportNonFatal(context: string, error: unknown): void {
   console.warn(`[ENTRAIN] ${context}`, error);
-}
-
-function sawtoothPath(rateHz: number, width = 720, low = 166, high = 54): string {
-  const cycles = Math.round(rateHz / ORIGINAL_RATE_STEP) * ORIGINAL_RATE_STEP;
-  const period = width / cycles;
-  let path = `M0 ${low}`;
-  for (let cycle = 0; cycle < cycles; cycle += 1) {
-    const end = Math.min(width, (cycle + 1) * period);
-    path += ` L${end.toFixed(2)} ${high} L${end.toFixed(2)} ${low}`;
-  }
-  return path;
 }
 
 interface LabState {
@@ -260,7 +250,7 @@ export class EntrainApp {
   }
 
   private async startSession(): Promise<void> {
-    if (this.focusActive) throw new Error('Stop Focus before starting ENTRAIN.');
+    if (this.focusActive) await this.stopFocus();
     if (this.phase === 'completed' || this.phase === 'aborted') this.phase = transitionSession(this.phase, { type: 'RESET' });
     if (this.phase !== 'idle') throw new Error('ENTRAIN is already active.');
     this.phase = transitionSession(this.phase, { type: 'DIRECT_START' });
