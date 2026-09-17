@@ -1,15 +1,17 @@
 import { LiquidGlass } from '@ybouane/liquidglass';
-import { brownSample, brownState, LEVELS } from '../../public/audio/signal.js';
+import { brownSample, brownState } from '../../public/audio/signal.js';
 import { sawtoothPath } from './sawtooth-path.js';
 import type { AudioEngine, Mode } from '../audio/engine.js';
 const TRACE_POINTS = 480;
 const SAMPLE_INTERVAL_MS = 1000 / 60;
 const TRACE_DURATION_SECONDS = (TRACE_POINTS - 2) / 60;
+// Display emphasis only: audio gain remains unchanged in the engine.
+const VISUAL_LEVELS = [.35, 1, 2.4];
 export class InstrumentVisual {
   mode: Mode = 'entrain';
   rate = 17.5;
   level = 1;
-  private displayGain = LEVELS[1]!;
+  private displayGain = 1;
   visible = true;
   private glass: LiquidGlass | null = null;
   private navGlass: LiquidGlass | null = null;
@@ -77,10 +79,21 @@ export class InstrumentVisual {
     const slider=input.getBoundingClientRect(),button=controls.querySelector('#play')!.getBoundingClientRect();
     const fraction=(Number(input.value)-Number(input.min))/(Number(input.max)-Number(input.min));
     const thumb=controls.querySelector<HTMLElement>('.control-thumb')!,play=controls.querySelector<HTMLElement>('.control-play')!;
-    thumb.style.left=`${slider.left-rect.left+(slider.width-32)*fraction}px`;
+    thumb.style.left=`${slider.left-rect.left+(slider.width-44)*fraction}px`;
     thumb.style.top=`${slider.top-rect.top+(slider.height-32)/2}px`;
     play.style.left=`${button.left-rect.left}px`;play.style.top=`${button.top-rect.top}px`;
     play.style.width=`${button.width}px`;play.style.height=`${button.height}px`;
+    const ctx=this.controlsBackground.getContext('2d')!;
+    if(rect.width>0 && rect.height>0){
+      ctx.save();ctx.scale(this.controlsBackground.width/rect.width,this.controlsBackground.height/rect.height);
+      ctx.fillStyle=this.dark.matches?'#141714':'#eceeea';ctx.fillRect(0,0,rect.width,rect.height);
+      const start=slider.left-rect.left+22,end=slider.right-rect.left-22,y=slider.top-rect.top+slider.height/2;
+      ctx.lineWidth=4;ctx.lineCap='round';ctx.strokeStyle=this.dark.matches?'#3b4435':'#c5cbc0';
+      ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(end,y);ctx.stroke();
+      ctx.strokeStyle=this.mode==='focus'?(this.dark.matches?'#b69bd0':'#8a6ba2'):(this.dark.matches?'#b4cd78':'#667c39');
+      ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(start+(end-start)*fraction,y);ctx.stroke();ctx.restore();
+      this.controlsGlass?.markChanged(this.controlsBackground);
+    }
   }
   private push(value: number): void { this.values[this.cursor]=value; this.cursor=(this.cursor+1)%this.values.length; }
   private draw = (time: number): void => {
@@ -88,7 +101,7 @@ export class InstrumentVisual {
     if(!this.visible || time-this.lastFrame<15) return;
     const elapsedFrame=Math.min(250,time-this.lastFrame);
     this.lastFrame=time;
-    this.displayGain+=(LEVELS[this.level]!-this.displayGain)*(1-Math.exp(-elapsedFrame/35));
+    this.displayGain+=(VISUAL_LEVELS[this.level]!-this.displayGain)*(1-Math.exp(-elapsedFrame/90));
     if(time-this.lastGlass>100) {
       this.lastGlass=time;
       const ctx=this.background.getContext('2d')!, w=this.background.width,h=this.background.height;
@@ -101,8 +114,7 @@ export class InstrumentVisual {
       const navCtx=this.navBackground.getContext('2d')!;
       navCtx.drawImage(this.background,0,0,this.navBackground.width,this.navBackground.height);
       this.navGlass?.markChanged(this.navBackground);
-      this.controlsBackground.getContext('2d')!.drawImage(this.background,0,0,this.controlsBackground.width,this.controlsBackground.height);
-      this.controlsGlass?.markChanged(this.controlsBackground);
+      this.updateControls();
     }
     if(this.mode==='entrain') {
       // Both traces travel one viewport width per shared display duration.
@@ -129,8 +141,8 @@ export class InstrumentVisual {
     // Retain history across transitions; new live samples replace the idle preview gradually.
     for(let i=0;i<this.values.length-1;i++){
       const a=this.values[(this.cursor+i)%TRACE_POINTS]!,b=this.values[(this.cursor+i+1)%TRACE_POINTS]!;
-      // Match the audio preset gain; keep Medium at the original display scale.
-      const x=i*w/(TRACE_POINTS-2),y=h*.5-(a+(b-a)*shift)*h*.85*this.displayGain/LEVELS[1]!;
+      // Emphasized amplitude display, with soft bounds rather than clipped peaks.
+      const x=i*w/(TRACE_POINTS-2),y=h*.5-Math.tanh((a+(b-a)*shift)*.85*this.displayGain/.44)*h*.44;
       if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
