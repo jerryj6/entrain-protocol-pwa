@@ -27,14 +27,18 @@ export class InstrumentVisual {
   private lastSample = 0;
   private lastFrame = 0;
   private lastGlass = 0;
-  private lastLive = 0;
-  private live = false;
+  private pending: number[] = [];
+  private smoothed = 0;
+  private thumbX: number | null = null;
+  private thumbTarget = 0;
+  private thumb: HTMLElement;
   private dark = matchMedia('(prefers-color-scheme: dark)');
   constructor(private root: HTMLElement, private engine: AudioEngine) {
     this.background = root.querySelector('.glass-background')!;
     this.noise = root.querySelector('#noise-trace')!;
     this.trace = root.querySelector('#saw-path')!;
     const controls=root.parentElement!.querySelector<HTMLElement>('.controls-material')!;
+    this.thumb=controls.querySelector('.control-thumb')!;
     this.controlsBackground=controls.querySelector('canvas')!;
     this.controlsBackground.width=780;this.controlsBackground.height=360;
     void LiquidGlass.init({root:controls,glassElements:Array.from(controls.querySelectorAll<HTMLElement>('.control-lens')),defaults:{
@@ -43,7 +47,8 @@ export class InstrumentVisual {
     for(let block=0;block<TRACE_POINTS;block++){
       let sum=0;
       for(let i=0;i<800;i++)sum+=brownSample(this.previewState,Math.random()*2-1,48000);
-      this.push(sum/800);
+      this.smoothed+=(sum/800-this.smoothed)*.4;
+      this.push(this.smoothed);
     }
     const nav=root.closest('.app-frame')!.querySelector<HTMLElement>('.nav-material')!;
     this.navBackground=nav.querySelector<HTMLCanvasElement>('canvas')!;
@@ -52,9 +57,8 @@ export class InstrumentVisual {
       blurAmount:0,refraction:.6,chromAberration:.02,cornerRadius:24,zRadius:14,shadowOpacity:0,shadowSpread:0,fresnel:.5
     }}).then(glass=>{this.navGlass=glass;}).catch(()=>{});
     engine.onSample = value => {
-      this.live = true;
-      this.push(value);
-      this.lastLive = performance.now();
+      this.pending.push(value);
+      if(this.pending.length>12)this.pending.splice(0,this.pending.length-12);
     };
     new ResizeObserver(() => this.resize()).observe(root);
     this.resize();
@@ -79,7 +83,9 @@ export class InstrumentVisual {
     const slider=input.getBoundingClientRect(),button=controls.querySelector('#play')!.getBoundingClientRect();
     const fraction=(Number(input.value)-Number(input.min))/(Number(input.max)-Number(input.min));
     const thumb=controls.querySelector<HTMLElement>('.control-thumb')!,play=controls.querySelector<HTMLElement>('.control-play')!;
-    thumb.style.left=`${slider.left-rect.left+(slider.width-44)*fraction}px`;
+    this.thumbTarget=slider.left-rect.left+(slider.width-44)*fraction;
+    if(this.thumbX===null)this.thumbX=this.thumbTarget;
+    thumb.style.left='0';
     thumb.style.top=`${slider.top-rect.top+(slider.height-32)/2}px`;
     play.style.left=`${button.left-rect.left}px`;play.style.top=`${button.top-rect.top}px`;
     play.style.width=`${button.width}px`;play.style.height=`${button.height}px`;
@@ -91,7 +97,7 @@ export class InstrumentVisual {
       ctx.lineWidth=4;ctx.lineCap='round';ctx.strokeStyle=this.dark.matches?'#3b4435':'#c5cbc0';
       ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(end,y);ctx.stroke();
       ctx.strokeStyle=this.mode==='focus'?(this.dark.matches?'#b69bd0':'#8a6ba2'):(this.dark.matches?'#b4cd78':'#667c39');
-      ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(start+(end-start)*fraction,y);ctx.stroke();ctx.restore();
+      ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(this.thumbX+22,y);ctx.stroke();ctx.restore();
       this.controlsGlass?.markChanged(this.controlsBackground);
     }
   }
@@ -101,6 +107,12 @@ export class InstrumentVisual {
     if(!this.visible || time-this.lastFrame<15) return;
     const elapsedFrame=Math.min(250,time-this.lastFrame);
     this.lastFrame=time;
+    if(this.thumbX!==null){
+      const moving = Math.abs(this.thumbTarget-this.thumbX)>.05;
+      this.thumbX+=(this.thumbTarget-this.thumbX)*(1-Math.exp(-elapsedFrame/55));
+      this.thumb.style.translate=`${this.thumbX}px 0`;
+      if(moving)this.updateControls();
+    }
     this.displayGain+=(VISUAL_LEVELS[this.level]!-this.displayGain)*(1-Math.exp(-elapsedFrame/90));
     if(time-this.lastGlass>100) {
       this.lastGlass=time;
@@ -123,21 +135,26 @@ export class InstrumentVisual {
       this.lastSample=time;
       return;
     }
-    const playing=this.engine.mode==='focus' && this.engine.running && this.live && time-this.lastLive<200;
-    if(!playing) {
-      if(this.live){this.live=false;this.lastSample=time;}
-      const elapsed=time-this.lastSample;
-      const steps=Math.min(12,Math.floor(elapsed/SAMPLE_INTERVAL_MS));
-      for(let step=0;step<steps;step++){
+    const playing=this.engine.mode==='focus' && this.engine.running;
+    if(!playing)this.pending.length=0;
+    const elapsed=time-this.lastSample;
+    const steps=Math.min(12,Math.floor(elapsed/SAMPLE_INTERVAL_MS));
+    for(let step=0;step<steps;step++){
+      let next=this.smoothed;
+      if(playing){
+        next=this.pending.shift()??this.smoothed;
+      }else{
         let sum=0;
         for(let i=0;i<800;i++)sum+=brownSample(this.previewState,Math.random()*2-1,48000);
-        this.push(sum/800);
+        next=sum/800;
       }
-      if(steps>0)this.lastSample=time-elapsed%SAMPLE_INTERVAL_MS;
+      this.smoothed+=(next-this.smoothed)*.4;
+      this.push(this.smoothed);
     }
+    if(steps>0)this.lastSample=time-elapsed%SAMPLE_INTERVAL_MS;
     const ctx=this.noise.getContext('2d')!,w=this.noise.width,h=this.noise.height;
     ctx.clearRect(0,0,w,h);ctx.strokeStyle=this.dark.matches?'#b69bd0':'#8a6ba2';ctx.lineWidth=1.6*Math.min(devicePixelRatio,2);ctx.beginPath();
-    const shift=Math.min(1,Math.max(0,(time-(playing?this.lastLive:this.lastSample))/SAMPLE_INTERVAL_MS));
+    const shift=Math.min(1,Math.max(0,(time-this.lastSample)/SAMPLE_INTERVAL_MS));
     // Retain history across transitions; new live samples replace the idle preview gradually.
     for(let i=0;i<this.values.length-1;i++){
       const a=this.values[(this.cursor+i)%TRACE_POINTS]!,b=this.values[(this.cursor+i+1)%TRACE_POINTS]!;

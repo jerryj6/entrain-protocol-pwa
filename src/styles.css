@@ -26,10 +26,17 @@ main{min-height:0;position:relative;display:grid;align-items:center}
 .trace path{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 #noise-trace{display:none}
 .controls{position:relative;isolation:isolate;width:100%;padding:0 12px;display:grid;gap:26px;justify-items:center}
+.music-picker{display:flex;align-items:center;gap:8px;min-width:0;margin-top:-16px;margin-bottom:-16px}
+.music-picker select{font:12px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:10px;min-width:0;flex:1;text-overflow:ellipsis}
+.music-picker button{font-size:10px;white-space:nowrap;border-radius:16px;padding:10px;background:var(--glass);border:1px solid var(--line)}
+.music-picker button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+.music-picker a{font-size:9px;white-space:nowrap;color:var(--muted);text-decoration:none}
 .controls-material{position:absolute;inset:0;pointer-events:none}
 .controls-background{position:absolute;inset:0;width:100%;height:100%;border-radius:32px;pointer-events:none}
 .control-lens{position:absolute;border-radius:50%;background:var(--glass);box-shadow:inset 0 1px 2px #ffffff99,0 4px 12px var(--shadow);pointer-events:none}
 .control-thumb{width:44px;height:32px;border-radius:18px;border:1px solid #ffffff99;background:linear-gradient(165deg,#ffffff66,#ffffff0a 48%,#ffffff33);box-shadow:inset 0 1px 2px #ffffffaa,inset 0 -1px 2px #00000018,0 3px 9px #00000020}
+.control-thumb{transition:scale .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s;will-change:translate,scale}
+.controls[data-dragging=true] .control-thumb{scale:1.22 1.16;box-shadow:inset 0 1px 3px #ffffffdd,0 0 18px #ffffff70,0 5px 14px #00000020}
 .control-play{width:56px;height:56px}
 #rate-controls,#focus-controls,.play{position:relative;z-index:1}
 #rate-controls,#focus-controls{width:100%}

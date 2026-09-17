@@ -1,4 +1,4 @@
-const CACHE = 'entrain-v7';
+const CACHE = 'entrain-v8';
 async function install() {
   const cache=await caches.open(CACHE);
   const response=await fetch('/index.html',{cache:'no-store'});
@@ -21,6 +21,8 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();});
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin)return;
+  // Let the browser handle streaming Range requests; never cache partial music files.
+  if(new URL(event.request.url).pathname.startsWith('/music/'))return;
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE);
     try{
