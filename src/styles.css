@@ -44,11 +44,13 @@ nav button[aria-current]{color:var(--ink)}
 [data-mode=focus] .tab-selection{transform:translateX(100%)}
 [data-mode=focus] .trace{display:none}
 [data-mode=focus] #noise-trace{display:block}
-.session{position:absolute;inset:0}
-.fixation{position:fixed;left:50%;top:50%;width:7px;height:7px;transform:translate(-50%,-50%);border-radius:50%;background:var(--ink)}
-#end{position:fixed;right:26px;bottom:calc(env(safe-area-inset-bottom) + 24px);width:44px;height:44px;background:none;font-size:25px;font-weight:300}
+.session{position:fixed;inset:0}
+.fixation{position:fixed;left:50%;top:50%;width:clamp(12px,3.2vw,14px);height:clamp(12px,3.2vw,14px);transform:translate(-50%,-50%);border-radius:50%;background:var(--ink)}
+#end{position:fixed;right:max(8px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 8px);width:44px;height:44px;background:none;font-size:25px;font-weight:300}
 #resume{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);border-radius:24px;padding:12px 22px;background:var(--glass)}
-[data-session=true] nav,[data-session=true] .brand{visibility:hidden}
+[data-session=true].app-frame{max-width:none;display:block;padding:0}
+[data-session=true] nav,[data-session=true] .brand{display:none}
+[data-session=true] header{position:fixed;z-index:1;top:calc(env(safe-area-inset-top) + 10px);right:max(14px,env(safe-area-inset-right))}
 [data-session=true] main{position:static}
 #error{position:absolute;left:26px;right:26px;bottom:calc(env(safe-area-inset-bottom) + 90px);padding:12px;border-radius:15px;background:var(--bg);font-size:12px;text-align:center}
 button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:5px}

@@ -91,6 +91,8 @@ export class EntrainApp {
     const focus = this.mode === 'focus';
     const frame = this.el('.app-frame');
     frame.dataset.mode = this.mode; frame.dataset.session = String(this.session);
+    this.el('#brand-title').textContent = focus ? 'Focus' : 'Entrain';
+    this.el('#brand-detail').textContent = focus ? 'brown noise' : '/x/ protocol';
     this.el('#hz').hidden = focus;
     this.el('#hz').innerHTML = `${this.rate.toFixed(1)}<span> Hz</span>`;
     this.el('#rate-controls').hidden = focus; this.el('#focus-controls').hidden = !focus;

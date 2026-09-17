@@ -1,6 +1,6 @@
 export function renderView(): string {
   return `<div class="app-frame" data-mode="entrain">
-    <header><span class="brand">Entrain <small>/x/ protocol</small></span><output id="hz">17.5<span> Hz</span></output></header>
+    <header><span class="brand"><span id="brand-title">Entrain</span><small id="brand-detail">/x/ protocol</small></span><output id="hz">17.5<span> Hz</span></output></header>
     <main id="main">
       <section class="instrument" aria-label="Entrain">
         <div class="scope" aria-hidden="true">

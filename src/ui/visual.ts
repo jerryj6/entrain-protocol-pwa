@@ -2,6 +2,9 @@ import { LiquidGlass } from '@ybouane/liquidglass';
 import { brownSample, brownState } from '../../public/audio/signal.js';
 import { sawtoothPath } from './sawtooth-path.js';
 import type { AudioEngine, Mode } from '../audio/engine.js';
+const TRACE_POINTS = 480;
+const SAMPLE_INTERVAL_MS = 1000 / 60;
+const TRACE_DURATION_SECONDS = (TRACE_POINTS - 2) / 60;
 export class InstrumentVisual {
   mode: Mode = 'entrain';
   rate = 17.5;
@@ -12,7 +15,7 @@ export class InstrumentVisual {
   private background: HTMLCanvasElement;
   private noise: HTMLCanvasElement;
   private trace: SVGPathElement;
-  private values = new Float32Array(480);
+  private values = new Float32Array(TRACE_POINTS);
   private cursor = 0;
   private previewState = brownState();
   private lastSample = 0;
@@ -25,7 +28,7 @@ export class InstrumentVisual {
     this.background = root.querySelector('.glass-background')!;
     this.noise = root.querySelector('#noise-trace')!;
     this.trace = root.querySelector('#saw-path')!;
-    for(let block=0;block<480;block++){
+    for(let block=0;block<TRACE_POINTS;block++){
       let sum=0;
       for(let i=0;i<800;i++)sum+=brownSample(this.previewState,Math.random()*2-1,48000);
       this.push(sum/800);
@@ -75,27 +78,31 @@ export class InstrumentVisual {
       this.navGlass?.markChanged(this.navBackground);
     }
     if(this.mode==='entrain') {
-      // Idle preview advances slowly for readability; it is not playback.
-      this.trace.setAttribute('d',sawtoothPath(this.rate,(time*.00012)%1));
+      // Both traces travel one viewport width per shared display duration.
+      // This is an idle preview, not real-time playback of the 1-second signal.
+      this.trace.setAttribute('d',sawtoothPath(this.rate,time / 1000 * this.rate / TRACE_DURATION_SECONDS));
+      this.lastSample=time;
       return;
     }
     const playing=this.engine.mode==='focus';
     if(!playing) {
       if(this.live){this.live=false;this.values.fill(0);}
-      if(time-this.lastSample>1000/60){
-        this.lastSample=time;
+      const elapsed=time-this.lastSample;
+      const steps=Math.min(12,Math.floor(elapsed/SAMPLE_INTERVAL_MS));
+      for(let step=0;step<steps;step++){
         let sum=0;
         for(let i=0;i<800;i++)sum+=brownSample(this.previewState,Math.random()*2-1,48000);
         this.push(sum/800);
       }
+      if(steps>0)this.lastSample=time-elapsed%SAMPLE_INTERVAL_MS;
     }
     const ctx=this.noise.getContext('2d')!,w=this.noise.width,h=this.noise.height;
     ctx.clearRect(0,0,w,h);ctx.strokeStyle=this.dark.matches?'#b69bd0':'#8a6ba2';ctx.lineWidth=1.6*Math.min(devicePixelRatio,2);ctx.beginPath();
-    const shift=Math.min(1,Math.max(0,(time-(playing?this.lastLive:this.lastSample))/(1000/60)));
+    const shift=Math.min(1,Math.max(0,(time-(playing?this.lastLive:this.lastSample))/SAMPLE_INTERVAL_MS));
     // Eight seconds of block means from the live worklet, not a fabricated waveform.
     for(let i=0;i<this.values.length-1;i++){
-      const a=this.values[(this.cursor+i)%480]!,b=this.values[(this.cursor+i+1)%480]!;
-      const x=i*w/478,y=h*.5-(a+(b-a)*shift)*h*.85;
+      const a=this.values[(this.cursor+i)%TRACE_POINTS]!,b=this.values[(this.cursor+i+1)%TRACE_POINTS]!;
+      const x=i*w/(TRACE_POINTS-2),y=h*.5-(a+(b-a)*shift)*h*.85;
       if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
