@@ -10,7 +10,7 @@ export function renderView(): string {
         </div>
         <div class="controls">
           <div id="rate-controls"><input id="rate-slider" type="range" min="15" max="20" step=".5" value="17.5" aria-label="Frequency"/><div class="ticks"><span>15</span><span>20</span></div></div>
-          <div id="focus-controls" hidden><input id="focus-level" type="range" min="0" max="2" step="1" value="1" aria-label="Brown noise level"/><div class="ticks"><span>Quiet</span><span>Medium</span><span>Loud</span></div></div>
+          <div id="focus-controls" hidden><input id="focus-level" type="range" min="0" max="2" step="1" value="1" aria-label="Brown noise level"/><div class="ticks"><button data-level="0">Quiet</button><button data-level="1">Medium</button><button data-level="2">Loud</button></div></div>
           <button id="play" class="play" aria-label="Start Entrain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 20 12 9 19Z"/></svg></button>
         </div>
       </section>

@@ -26,6 +26,12 @@ export class EntrainApp {
       const target = (event.target as Element).closest<HTMLElement>('button');
       if (!target || this.busy) return;
       haptic();
+      if (target.dataset.level !== undefined) {
+        this.level = Number(target.dataset.level);
+        this.el<HTMLInputElement>('#focus-level').value = String(this.level);
+        this.engine.setLevel(this.level);
+        this.sync(); return;
+      }
       if (target.dataset.tab) {
         this.mode = target.dataset.tab as Mode;
         history.replaceState(null, '', this.mode === 'focus' ? '#/focus' : '#/');
@@ -108,7 +114,10 @@ export class EntrainApp {
       if (tab.dataset.tab === this.mode) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     });
     this.el('.instrument').setAttribute('aria-label', focus ? 'Focus' : 'Entrain');
-    this.visual.mode = this.mode; this.visual.rate = this.rate;
+    this.root.querySelectorAll<HTMLElement>('[data-level]').forEach(button => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.level) === this.level));
+    });
+    this.visual.mode = this.mode; this.visual.rate = this.rate; this.visual.level = this.level;
     this.visual.visible = !this.session && !document.hidden;
   }
 }

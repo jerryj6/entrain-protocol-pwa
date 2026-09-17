@@ -1,5 +1,5 @@
 import { LiquidGlass } from '@ybouane/liquidglass';
-import { brownSample, brownState } from '../../public/audio/signal.js';
+import { brownSample, brownState, LEVELS } from '../../public/audio/signal.js';
 import { sawtoothPath } from './sawtooth-path.js';
 import type { AudioEngine, Mode } from '../audio/engine.js';
 const TRACE_POINTS = 480;
@@ -8,6 +8,8 @@ const TRACE_DURATION_SECONDS = (TRACE_POINTS - 2) / 60;
 export class InstrumentVisual {
   mode: Mode = 'entrain';
   rate = 17.5;
+  level = 1;
+  private displayGain = LEVELS[1]!;
   visible = true;
   private glass: LiquidGlass | null = null;
   private navGlass: LiquidGlass | null = null;
@@ -63,7 +65,9 @@ export class InstrumentVisual {
   private draw = (time: number): void => {
     requestAnimationFrame(this.draw);
     if(!this.visible || time-this.lastFrame<15) return;
+    const elapsedFrame=Math.min(250,time-this.lastFrame);
     this.lastFrame=time;
+    this.displayGain+=(LEVELS[this.level]!-this.displayGain)*(1-Math.exp(-elapsedFrame/35));
     if(time-this.lastGlass>100) {
       this.lastGlass=time;
       const ctx=this.background.getContext('2d')!, w=this.background.width,h=this.background.height;
@@ -102,7 +106,8 @@ export class InstrumentVisual {
     // Eight seconds of block means from the live worklet, not a fabricated waveform.
     for(let i=0;i<this.values.length-1;i++){
       const a=this.values[(this.cursor+i)%TRACE_POINTS]!,b=this.values[(this.cursor+i+1)%TRACE_POINTS]!;
-      const x=i*w/(TRACE_POINTS-2),y=h*.5-(a+(b-a)*shift)*h*.85;
+      // Match the audio preset gain; keep Medium at the original display scale.
+      const x=i*w/(TRACE_POINTS-2),y=h*.5-(a+(b-a)*shift)*h*.85*this.displayGain/LEVELS[1]!;
       if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
