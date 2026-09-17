@@ -33,8 +33,10 @@ input::-moz-range-thumb{width:27px;height:27px;border-radius:50%;background:var(
 .play{width:64px;height:64px;border-radius:50%;background:var(--glass);border:1px solid var(--line);display:grid;place-items:center;box-shadow:inset 0 1px #ffffff70,0 9px 25px var(--shadow)}
 .play svg{width:24px;height:24px;fill:var(--ink);transform:translateX(-1px)}
 .play.is-playing svg{display:none}.play.is-playing:after{content:"×";font-size:26px;font-weight:300}
-nav{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:5px;border-radius:30px;background:var(--glass);border:1px solid var(--line);box-shadow:inset 0 1px #ffffff55;align-self:end;height:58px}
-nav button{z-index:1;background:none;border-radius:24px;font-size:13px;color:var(--muted)}
+nav{position:relative;isolation:isolate;border-radius:30px;background:var(--glass);border:1px solid var(--line);box-shadow:inset 0 1px #ffffff55;align-self:end;height:58px}
+.nav-material{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.nav-buttons{position:absolute;inset:5px;z-index:1;display:flex;align-items:stretch}
+nav button{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;padding:0;background:none;border-radius:24px;font-size:13px;color:var(--muted)}
 .nav-background{position:absolute;inset:0;width:100%;height:100%;border-radius:30px;opacity:.6;pointer-events:none}
 nav button[aria-current]{color:var(--ink)}
 .tab-selection{position:absolute;left:5px;top:5px;width:calc(50% - 5px);height:46px;background:var(--glass);border-radius:24px;box-shadow:inset 0 1px #ffffff70,0 2px 8px var(--shadow);transition:transform .4s cubic-bezier(.2,.85,.2,1)}

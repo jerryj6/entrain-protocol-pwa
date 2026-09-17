@@ -30,7 +30,7 @@ export class InstrumentVisual {
       for(let i=0;i<800;i++)sum+=brownSample(this.previewState,Math.random()*2-1,48000);
       this.push(sum/800);
     }
-    const nav=root.closest('.app-frame')!.querySelector<HTMLElement>('nav')!;
+    const nav=root.closest('.app-frame')!.querySelector<HTMLElement>('.nav-material')!;
     this.navBackground=nav.querySelector<HTMLCanvasElement>('canvas')!;
     this.navBackground.width=780;this.navBackground.height=116;
     void LiquidGlass.init({root:nav,glassElements:[nav.querySelector<HTMLElement>('.tab-selection')!],defaults:{

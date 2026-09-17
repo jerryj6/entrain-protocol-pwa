@@ -16,7 +16,7 @@ export function renderView(): string {
       </section>
       <section class="session" aria-label="Entrain active" hidden><div class="fixation"></div><button id="resume" hidden aria-label="Resume Entrain">Resume</button><button id="end" aria-label="End Entrain">×</button></section>
     </main>
-    <nav aria-label="Audio"><canvas class="nav-background" aria-hidden="true"></canvas><span class="tab-selection" aria-hidden="true"></span><button data-tab="entrain" aria-current="page">Entrain</button><button data-tab="focus">Focus</button></nav>
+    <nav aria-label="Audio"><div class="nav-material" aria-hidden="true"><canvas class="nav-background"></canvas><div class="tab-selection"></div></div><div class="nav-buttons"><button data-tab="entrain" aria-current="page">Entrain</button><button data-tab="focus">Focus</button></div></nav>
     <p id="error" role="status" hidden></p>
   </div>`;
 }
