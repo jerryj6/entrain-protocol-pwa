@@ -1,9 +1,8 @@
-export function haptic(pattern: number | number[] = 8): void {
-  const vibrate = navigator.vibrate;
-  if (typeof vibrate !== 'function') return;
-  try {
-    vibrate.call(navigator, typeof pattern === 'number' ? [pattern] : pattern);
-  } catch {
-    // Web Vibration is not exposed by every browser, notably iOS Safari.
-  }
+import { WebHaptics } from 'web-haptics';
+const feedback = new WebHaptics();
+let last = 0;
+export function haptic(): void {
+  if (performance.now() - last < 45) return;
+  last = performance.now();
+  void feedback.trigger('selection').catch(() => {});
 }

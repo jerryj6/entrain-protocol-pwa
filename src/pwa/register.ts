@@ -1,72 +1,22 @@
 export interface UpdateController {
-  readonly supported: boolean;
-  applyWhenSafe(activeSession: boolean): Promise<'none' | 'deferred' | 'applied'>;
-  markSessionEnded(): Promise<void>;
+  applyWhenSafe(active: boolean): Promise<void>;
 }
-
 export async function registerPwa(onUpdate: () => void): Promise<UpdateController> {
-  if (!('serviceWorker' in navigator)) {
-    return { supported: false, async applyWhenSafe() { return 'none'; }, async markSessionEnded() {} };
-  }
-  const registration = await navigator.serviceWorker.register('/sw.js', {
-    scope: '/',
-    updateViaCache: 'none'
+  if(!('serviceWorker' in navigator)) return {async applyWhenSafe(){}};
+  const registration=await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});
+  let reload=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reload)location.reload();});
+  registration.addEventListener('updatefound',()=>{
+    const worker=registration.installing;
+    worker?.addEventListener('statechange',()=>{if(worker.state==='installed')onUpdate();});
   });
-  let waiting: ServiceWorker | null = registration.waiting;
-  let reloadOnControllerChange = false;
-  const capture = (): void => {
-    waiting = registration.waiting;
-    if (waiting) onUpdate();
-  };
-  registration.addEventListener('updatefound', () => {
-    const installing = registration.installing;
-    installing?.addEventListener('statechange', () => {
-      if (installing.state === 'installed' && navigator.serviceWorker.controller) capture();
-    });
-  });
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloadOnControllerChange) location.reload();
-  });
-  const checkForUpdate = async (): Promise<void> => {
-    try {
-      await registration.update();
-      capture();
-    } catch {
-      // Offline launches continue using the last known shell and retry on the
-      // next foreground/online transition.
-    }
-  };
-  window.addEventListener('online', () => { void checkForUpdate(); });
-  window.addEventListener('pageshow', () => { void checkForUpdate(); });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void checkForUpdate();
-  });
-  capture();
-  await checkForUpdate();
-
-  const activateWaiting = (): boolean => {
-    if (!waiting) return false;
-    reloadOnControllerChange = true;
-    waiting.postMessage({ type: 'SKIP_WAITING' });
-    return true;
-  };
-
-  return {
-    supported: true,
-    async applyWhenSafe(activeSession: boolean) {
-      capture();
-      if (!waiting) return 'none';
-      if (activeSession) return 'deferred';
-      activateWaiting();
-      return 'applied';
-    },
-    async markSessionEnded() {
-      // A worker may finish installing while audio is active, after the
-      // earlier applyWhenSafe(true) call. Apply any waiting worker now that
-      // the session boundary has ended.
-      if (waiting) {
-        activateWaiting();
-      }
-    }
-  };
+  const check=(): void=>{void registration.update().then(()=>{if(registration.waiting)onUpdate();}).catch(()=>{});};
+  window.addEventListener('online',check);
+  window.addEventListener('pageshow',check);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
+  return {async applyWhenSafe(active){
+    if(active||!registration.waiting)return;
+    reload=Boolean(navigator.serviceWorker.controller);
+    registration.waiting.postMessage({type:'SKIP_WAITING'});
+  }};
 }

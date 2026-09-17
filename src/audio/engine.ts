@@ -1,116 +1,63 @@
-import { clampOriginalRate } from '../domain/protocol.js';
-import { renderSawtooth } from './sawtooth.js';
-
-export interface EngineSnapshot {
-  readonly state: 'idle' | 'running' | 'suspended';
-  readonly rateHz: number;
-  readonly sampleRate: number | null;
-  readonly implementation: 'audio-worklet' | 'oscillator-fallback' | null;
-}
-
-export class ProtocolAudioEngine {
+import { LEVELS } from '../../public/audio/signal.js';
+export type Mode = 'entrain' | 'focus';
+export class AudioEngine {
   private context: AudioContext | null = null;
-  private source: AudioWorkletNode | OscillatorNode | null = null;
-  private gainNode: GainNode | null = null;
-  private rateHz = 17.5;
-  private implementation: EngineSnapshot['implementation'] = null;
-
-  async calibrate(rateHz: number, digitalGain = 0.025): Promise<number> {
-    const context = await this.ensureContext();
-    const buffer = context.createBuffer(1, Math.round(context.sampleRate * 0.35), context.sampleRate);
-    buffer.copyToChannel(renderSawtooth({ rateHz, sampleRate: context.sampleRate, durationSeconds: 0.35, gain: digitalGain }), 0);
-    const source = context.createBufferSource();
-    const gain = context.createGain();
-    gain.gain.value = 1;
-    source.buffer = buffer;
-    source.connect(gain).connect(context.destination);
-    source.start();
-    return await new Promise<number>((resolve) => {
-      source.addEventListener('ended', () => resolve(context.sampleRate), { once: true });
-    });
-  }
-
-  async start(rateHz: number, digitalGain = 0.07): Promise<EngineSnapshot> {
-    if (this.source) await this.stop();
-    const context = await this.ensureContext();
-    this.rateHz = clampOriginalRate(rateHz);
-    const gain = context.createGain();
-    const now = context.currentTime;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(Math.min(0.12, Math.max(0.01, digitalGain)), now + 0.14);
-    gain.connect(context.destination);
-
-    let source: AudioWorkletNode | OscillatorNode;
-    try {
-      await context.audioWorklet.addModule('/audio/sawtooth-processor.js');
-      const worklet = new AudioWorkletNode(context, 'direct-sawtooth', { outputChannelCount: [2] });
-      const parameter = worklet.parameters.get('rate');
-      if (!parameter) throw new Error('AudioWorklet rate parameter missing');
-      parameter.setValueAtTime(this.rateHz, now);
-      source = worklet;
-      this.implementation = 'audio-worklet';
-    } catch {
-      const oscillator = context.createOscillator();
-      oscillator.type = 'sawtooth';
-      oscillator.frequency.setValueAtTime(this.rateHz, now);
-      oscillator.start(now);
-      source = oscillator;
-      this.implementation = 'oscillator-fallback';
+  private node: AudioWorkletNode | null = null;
+  private gain: GainNode | null = null;
+  private loading: Promise<void> | null = null;
+  mode: Mode | null = null;
+  onSample: (value: number, time: number) => void = () => {};
+  onState: () => void = () => {};
+  get running(): boolean { return this.mode !== null && this.context?.state === 'running'; }
+  get time(): number { return this.context?.currentTime ?? 0; }
+  get sampleRate(): number { return this.context?.sampleRate ?? 48000; }
+  unlock(): Promise<void> {
+    if (!this.context) {
+      this.context = new AudioContext({ latencyHint: 'interactive' });
+      this.context.onstatechange = () => this.onState();
     }
-
-    source.connect(gain);
-    this.source = source;
-    this.gainNode = gain;
-    return this.snapshot();
+    return this.context.resume();
   }
-
-  async suspend(): Promise<void> {
-    if (this.context?.state === 'running') await this.context.suspend();
+  private async prepare(): Promise<void> {
+    if (this.node) return;
+    if (!this.loading) this.loading = (async () => {
+      const context = this.context!;
+      await context.audioWorklet.addModule('/audio/instrument-processor.js');
+      this.node = new AudioWorkletNode(context, 'instrument', { outputChannelCount: [2] });
+      this.gain = context.createGain();
+      this.gain.gain.value = 0;
+      this.node.connect(this.gain).connect(context.destination);
+      this.node.port.onmessage = ({ data }: MessageEvent<{ mean: number; time: number }>) => {
+        if (this.mode === 'focus') this.onSample(data.mean, data.time);
+      };
+    })().catch(error => { this.loading = null; throw error; });
+    await this.loading;
   }
-
-  async resume(): Promise<void> {
-    if (this.context?.state !== 'running') await this.context?.resume();
+  async start(mode: Mode, rate: number, level: number): Promise<void> {
+    await this.prepare();
+    const context = this.context!, now = context.currentTime;
+    this.node!.parameters.get('rate')!.setValueAtTime(rate, now);
+    this.node!.parameters.get('mode')!.setValueAtTime(mode === 'entrain' ? 1 : 2, now);
+    this.mode = mode;
+    this.gain!.gain.cancelScheduledValues(now);
+    this.gain!.gain.setValueAtTime(0, now);
+    this.gain!.gain.linearRampToValueAtTime(mode === 'entrain' ? .07 : LEVELS[level]!, now + .18);
   }
-
+  setLevel(level: number): void {
+    if (this.mode === 'focus' && this.gain && this.context) this.gain.gain.setTargetAtTime(LEVELS[level]!, this.context.currentTime, .035);
+  }
   async stop(): Promise<void> {
-    const context = this.context;
-    const source = this.source;
-    const gain = this.gainNode;
-    if (!context || !source || !gain) return;
-    const now = context.currentTime;
-    gain.gain.cancelScheduledValues(now);
-    gain.gain.setValueAtTime(gain.gain.value, now);
-    gain.gain.linearRampToValueAtTime(0, now + 0.16);
-    await new Promise<void>((resolve) => {
-      const constant = context.createConstantSource();
-      constant.offset.value = 0;
-      constant.connect(context.destination);
-      constant.start(now);
-      constant.stop(now + 0.18);
-      constant.addEventListener('ended', () => resolve(), { once: true });
-    });
-    source.disconnect();
-    if (source instanceof OscillatorNode) {
-      try { source.stop(); } catch { /* already stopped */ }
+    if (!this.context || !this.node || !this.gain) return;
+    const now = this.context.currentTime;
+    this.gain.gain.cancelScheduledValues(now);
+    if (this.context.state === 'running' && this.mode) {
+      this.gain.gain.setTargetAtTime(0, now, .025);
+      await new Promise(resolve => setTimeout(resolve, 150));
     }
-    gain.disconnect();
-    this.source = null;
-    this.gainNode = null;
-    this.implementation = null;
+    this.gain.gain.cancelScheduledValues(this.context.currentTime);
+    this.gain.gain.setValueAtTime(0, this.context.currentTime);
+    this.node.parameters.get('mode')!.setValueAtTime(0, this.context.currentTime);
+    this.mode = null;
   }
-
-  snapshot(): EngineSnapshot {
-    return {
-      state: this.context?.state === 'suspended' ? 'suspended' : this.source ? 'running' : 'idle',
-      rateHz: this.rateHz,
-      sampleRate: this.context?.sampleRate ?? null,
-      implementation: this.implementation
-    };
-  }
-
-  private async ensureContext(): Promise<AudioContext> {
-    if (!this.context) this.context = new AudioContext({ latencyHint: 'interactive' });
-    if (this.context.state !== 'running') await this.context.resume();
-    return this.context;
-  }
+  async suspend(): Promise<void> { if (this.context?.state === 'running') await this.context.suspend(); }
 }

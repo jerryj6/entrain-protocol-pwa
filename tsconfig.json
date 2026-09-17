@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "allowJs": true,
     "target": "ES2023",
     "useDefineForClassFields": true,
     "module": "ES2022",
