@@ -13,6 +13,8 @@ export class InstrumentVisual {
   visible = true;
   private glass: LiquidGlass | null = null;
   private navGlass: LiquidGlass | null = null;
+  private controlsGlass: LiquidGlass | null = null;
+  private controlsBackground: HTMLCanvasElement;
   private navBackground: HTMLCanvasElement;
   private background: HTMLCanvasElement;
   private noise: HTMLCanvasElement;
@@ -30,6 +32,12 @@ export class InstrumentVisual {
     this.background = root.querySelector('.glass-background')!;
     this.noise = root.querySelector('#noise-trace')!;
     this.trace = root.querySelector('#saw-path')!;
+    const controls=root.parentElement!.querySelector<HTMLElement>('.controls-material')!;
+    this.controlsBackground=controls.querySelector('canvas')!;
+    this.controlsBackground.width=780;this.controlsBackground.height=360;
+    void LiquidGlass.init({root:controls,glassElements:Array.from(controls.querySelectorAll<HTMLElement>('.control-lens')),defaults:{
+      blurAmount:0,refraction:.8,chromAberration:.025,cornerRadius:28,zRadius:18,shadowOpacity:0,shadowSpread:0,fresnel:.7,edgeHighlight:.08
+    }}).then(glass=>{this.controlsGlass=glass;}).catch(()=>{});
     for(let block=0;block<TRACE_POINTS;block++){
       let sum=0;
       for(let i=0;i<800;i++)sum+=brownSample(this.previewState,Math.random()*2-1,48000);
@@ -42,7 +50,7 @@ export class InstrumentVisual {
       blurAmount:0,refraction:.6,chromAberration:.02,cornerRadius:24,zRadius:14,shadowOpacity:0,shadowSpread:0,fresnel:.5
     }}).then(glass=>{this.navGlass=glass;}).catch(()=>{});
     engine.onSample = value => {
-      if (!this.live) { this.values.fill(0); this.cursor = 0; this.live = true; }
+      this.live = true;
       this.push(value);
       this.lastLive = performance.now();
     };
@@ -60,6 +68,19 @@ export class InstrumentVisual {
       canvas.width=Math.max(1,Math.round(rect.width*ratio)); canvas.height=Math.max(1,Math.round(rect.height*ratio));
     }
     this.lastGlass=0;
+    this.updateControls();
+  }
+  updateControls(): void {
+    const controls=this.root.parentElement!.querySelector<HTMLElement>('.controls')!;
+    const rect=controls.getBoundingClientRect();
+    const input=controls.querySelector<HTMLInputElement>(this.mode==='focus'?'#focus-level':'#rate-slider')!;
+    const slider=input.getBoundingClientRect(),button=controls.querySelector('#play')!.getBoundingClientRect();
+    const fraction=(Number(input.value)-Number(input.min))/(Number(input.max)-Number(input.min));
+    const thumb=controls.querySelector<HTMLElement>('.control-thumb')!,play=controls.querySelector<HTMLElement>('.control-play')!;
+    thumb.style.left=`${slider.left-rect.left+(slider.width-32)*fraction}px`;
+    thumb.style.top=`${slider.top-rect.top+(slider.height-32)/2}px`;
+    play.style.left=`${button.left-rect.left}px`;play.style.top=`${button.top-rect.top}px`;
+    play.style.width=`${button.width}px`;play.style.height=`${button.height}px`;
   }
   private push(value: number): void { this.values[this.cursor]=value; this.cursor=(this.cursor+1)%this.values.length; }
   private draw = (time: number): void => {
@@ -80,6 +101,8 @@ export class InstrumentVisual {
       const navCtx=this.navBackground.getContext('2d')!;
       navCtx.drawImage(this.background,0,0,this.navBackground.width,this.navBackground.height);
       this.navGlass?.markChanged(this.navBackground);
+      this.controlsBackground.getContext('2d')!.drawImage(this.background,0,0,this.controlsBackground.width,this.controlsBackground.height);
+      this.controlsGlass?.markChanged(this.controlsBackground);
     }
     if(this.mode==='entrain') {
       // Both traces travel one viewport width per shared display duration.
@@ -88,9 +111,9 @@ export class InstrumentVisual {
       this.lastSample=time;
       return;
     }
-    const playing=this.engine.mode==='focus';
+    const playing=this.engine.mode==='focus' && this.engine.running && this.live && time-this.lastLive<200;
     if(!playing) {
-      if(this.live){this.live=false;this.values.fill(0);}
+      if(this.live){this.live=false;this.lastSample=time;}
       const elapsed=time-this.lastSample;
       const steps=Math.min(12,Math.floor(elapsed/SAMPLE_INTERVAL_MS));
       for(let step=0;step<steps;step++){
@@ -103,7 +126,7 @@ export class InstrumentVisual {
     const ctx=this.noise.getContext('2d')!,w=this.noise.width,h=this.noise.height;
     ctx.clearRect(0,0,w,h);ctx.strokeStyle=this.dark.matches?'#b69bd0':'#8a6ba2';ctx.lineWidth=1.6*Math.min(devicePixelRatio,2);ctx.beginPath();
     const shift=Math.min(1,Math.max(0,(time-(playing?this.lastLive:this.lastSample))/SAMPLE_INTERVAL_MS));
-    // Eight seconds of block means from the live worklet, not a fabricated waveform.
+    // Retain history across transitions; new live samples replace the idle preview gradually.
     for(let i=0;i<this.values.length-1;i++){
       const a=this.values[(this.cursor+i)%TRACE_POINTS]!,b=this.values[(this.cursor+i+1)%TRACE_POINTS]!;
       // Match the audio preset gain; keep Medium at the original display scale.

@@ -118,6 +118,7 @@ export class EntrainApp {
       button.setAttribute('aria-pressed', String(Number(button.dataset.level) === this.level));
     });
     this.visual.mode = this.mode; this.visual.rate = this.rate; this.visual.level = this.level;
+    this.visual.updateControls();
     this.visual.visible = !this.session && !document.hidden;
   }
 }
