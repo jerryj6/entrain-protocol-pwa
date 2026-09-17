@@ -14,7 +14,7 @@ export function renderView(): string {
           <button id="play" class="play" aria-label="Start Entrain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 20 12 9 19Z"/></svg></button>
         </div>
       </section>
-      <section class="session" aria-label="Entrain active" hidden><div class="fixation"></div><button id="resume" hidden aria-label="Resume Entrain">Resume</button><button id="end" aria-label="End Entrain">×</button></section>
+      <section class="session" aria-label="Entrain active" hidden><div class="fixation"></div><button id="resume" hidden aria-label="Resume Entrain">Resume</button><button id="end" aria-label="End Entrain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 16M20 4 4 20"/></svg></button></section>
     </main>
     <nav aria-label="Audio"><div class="nav-material" aria-hidden="true"><canvas class="nav-background"></canvas><div class="tab-selection"></div></div><div class="nav-buttons"><button data-tab="entrain" aria-current="page">Entrain</button><button data-tab="focus">Focus</button></div></nav>
     <p id="error" role="status" hidden></p>
