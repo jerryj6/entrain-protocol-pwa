@@ -22,6 +22,7 @@ export class EntrainApp {
   private get volume(): number { return this.mode === 'entrain' ? .65 : this.volumes[this.mode]; }
   async start(): Promise<void> {
     this.root.innerHTML = renderView();
+    if (this.mode === 'music') this.engine.cueMusic();
     this.visual = new InstrumentVisual(this.el('.scope'), this.engine);
     this.engine.onState = () => this.sync();
     this.engine.onError = message => {
@@ -91,6 +92,7 @@ export class EntrainApp {
     if (mode === this.mode && !this.session) return;
     this.engine.stop(); this.session = false; void this.wake.release();
     this.mode = mode; this.configureSlider();
+    if (mode === 'music') this.engine.cueMusic();
     this.el('#error').hidden = true;
     history.replaceState(null, '', mode === 'entrain' ? '#/' : '#/' + mode);
     this.sync();
@@ -125,11 +127,13 @@ export class EntrainApp {
     const name = entrain ? 'Entrain' : music ? 'Music' : 'Focus';
     const frame = this.el('.app-frame'); frame.dataset.mode = this.mode; frame.dataset.session = String(this.session);
     this.el('#brand-title').textContent = name;
-    this.el('#brand-detail').textContent = entrain ? '/x/ protocol' : music ? 'auto shuffle' : 'brown noise';
+    this.el('#brand-detail').textContent = entrain ? '/x/ protocol' : music ? 'relax' : 'brown noise';
     this.el('#hz').hidden = !entrain; this.el('#hz').innerHTML = this.rate.toFixed(1) + '<span> Hz</span>';
     this.el('#rate-ticks').hidden = !entrain; this.el('#volume-ticks').hidden = entrain;
     this.el('.music-detail').hidden = !music;
-    this.el('#track-title').textContent = this.engine.track?.title ?? 'Shuffled music';
+    this.el('#track-title').textContent = this.engine.track?.title ?? '';
+    this.el('#track-title').title = this.engine.track?.title ?? '';
+    this.el('#track-artist').textContent = this.engine.track?.artist ?? '';
     this.el('#modulation').setAttribute('aria-pressed', String(this.modulated));
     this.el<HTMLButtonElement>('#next-track').disabled = !this.engine.track;
     this.el('.instrument').hidden = this.session; this.el('.session').hidden = !this.session;

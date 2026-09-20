@@ -31,7 +31,7 @@ export class AudioEngine {
   get sampleRate(): number { return this.context?.sampleRate ?? 48000; }
 
   constructor() {
-    this.music.preload = 'auto';
+    this.music.preload = 'metadata';
     this.music.loop = false;
     this.music.setAttribute('playsinline', '');
     this.music.addEventListener('ended', () => { if (this.mode === 'music' && this.active) void this.nextTrack(); });
@@ -122,7 +122,12 @@ export class AudioEngine {
     this.updateMetadata(); this.onState();
   }
 
+  cueMusic(): void {
+    if (!this.track) this.selectNext();
+  }
+
   async nextTrack(): Promise<void> {
+    if (this.mode === null) { this.selectNext(); return; }
     if (this.mode !== 'music') return;
     const play = this.active || this.pending;
     ++this.operation; this.cancelLoad?.(); this.music.pause(); this.silence();
@@ -175,6 +180,7 @@ export class AudioEngine {
     if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !this.mode) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: this.mode === 'music' ? this.track?.title ?? 'Music' : this.mode === 'focus' ? 'Brown noise' : 'Entrain · ' + this.rate + ' Hz',
+      artist: this.mode === 'music' ? this.track?.artist ?? '' : '',
       album: 'Entrain', artwork: [{ src: '/icons/liquid-glass-512.png', sizes: '512x512', type: 'image/png' }],
     });
     this.updatePosition();

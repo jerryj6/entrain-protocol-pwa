@@ -4,6 +4,7 @@ import { sawtoothPath } from './sawtooth-path.js';
 import type { AudioEngine, Mode } from '../audio/engine.js';
 import { LiquidSlider } from './liquid-slider.js';
 import { ScrollingTrace, TRACE_POINTS, TRACE_DURATION } from './scrolling-trace.js';
+import { musicPreviews } from '../audio/music-previews.js';
 
 export class InstrumentVisual {
   mode: Mode = 'entrain';
@@ -19,6 +20,9 @@ export class InstrumentVisual {
   private path: SVGPathElement;
   private slider: LiquidSlider;
   private previewState = brownState();
+  private musicPreview = musicPreviews.chills!;
+  private musicCursor = 0;
+  private previewTrack = '';
   private traces: { focus: ScrollingTrace; music: ScrollingTrace };
   private samples: { value: number; time: number }[] = [];
   private lastFrame = 0;
@@ -33,7 +37,7 @@ export class InstrumentVisual {
     this.path = root.querySelector('#saw-path')!;
     const shell = root.parentElement!.querySelector<HTMLElement>('.slider-shell')!;
     this.slider = new LiquidSlider(shell.querySelector('canvas')!, shell);
-    this.traces = { focus: new ScrollingTrace(() => this.preview()), music: new ScrollingTrace(() => 0) };
+    this.traces = { focus: new ScrollingTrace(() => this.preview()), music: new ScrollingTrace(() => this.previewMusic()) };
     const nav = root.closest('.app-frame')!.querySelector<HTMLElement>('.nav-material')!;
     this.navBackground = nav.querySelector('canvas')!;
     this.navBackground.width = 960; this.navBackground.height = 156;
@@ -69,6 +73,9 @@ export class InstrumentVisual {
     }
     return this.samples[0]?.value ?? 0;
   }
+  private previewMusic(): number {
+    return this.musicPreview[this.musicCursor++ % this.musicPreview.length]!;
+  }
   private resize(): void {
     const ratio = Math.min(devicePixelRatio, 3), rect = this.root.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -80,6 +87,14 @@ export class InstrumentVisual {
   updateControls(): void {
     const parent = this.root.parentElement!, shell = parent.querySelector<HTMLElement>('.slider-shell')!;
     this.slider.update(parent.querySelector<HTMLInputElement>('#instrument-slider')!, shell.dataset.dragging === 'true');
+    const track = this.engine.track?.id;
+    if (track && track !== this.previewTrack) {
+      const firstTrack = !this.previewTrack;
+      this.previewTrack = track; this.musicPreview = musicPreviews[track]!; this.musicCursor = 0;
+      this.samples.length = 0;
+      // Seed the first view only; play/pause and track changes retain visible history.
+      if (firstTrack) this.traces.music = new ScrollingTrace(() => this.previewMusic());
+    }
     if (this.previousMode !== this.mode) {
       this.previousMode = this.mode; this.samples.length = 0; this.backgroundDirty = true;
     }
@@ -116,7 +131,7 @@ export class InstrumentVisual {
     const playing = this.engine.mode === this.mode && this.engine.running;
     trace.advance(dt, secondsAgo => {
       if (playing && this.samples.length) return this.sampleAt(this.engine.time - .12 - secondsAgo);
-      return this.mode === 'focus' ? this.preview() : this.samples.at(-1)?.value ?? 0;
+      return this.mode === 'focus' ? this.preview() : this.previewMusic();
     });
     const ctx = this.noise.getContext('2d')!, w = this.noise.width, h = this.noise.height;
     ctx.clearRect(0,0,w,h); ctx.strokeStyle = 'rgb(' + accent.map(c => Math.round(c * 255)).join(',') + ')';
@@ -125,6 +140,13 @@ export class InstrumentVisual {
     for (let i = 0; i < TRACE_POINTS - 1; i++) {
       const x = i * w / (TRACE_POINTS - 2), y = h * .5 - Math.tanh(trace.value(i) * gain) * h * .43;
       if (!i) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    if (this.mode === 'music') {
+      // Mirror the measured RMS envelope, as an audio waveform overview does.
+      for (let i = TRACE_POINTS - 2; i >= 0; i--) {
+        ctx.lineTo(i * w / (TRACE_POINTS - 2), h * .5 + Math.tanh(trace.value(i) * gain) * h * .43);
+      }
+      ctx.closePath(); ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = .1; ctx.fill(); ctx.globalAlpha = 1;
     }
     ctx.stroke();
   };

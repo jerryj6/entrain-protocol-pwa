@@ -1,4 +1,4 @@
-const CACHE = 'entrain-v9';
+const CACHE = 'entrain-v10';
 async function install() {
   const cache=await caches.open(CACHE);
   const response=await fetch('/index.html',{cache:'no-store'});
