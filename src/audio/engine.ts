@@ -1,97 +1,193 @@
-import { LEVELS } from '../../public/audio/signal.js';
-export type Mode = 'entrain' | 'focus';
+import { tracks } from './catalog.js';
+import { ShuffleBag } from './shuffle.js';
+
+export type Mode = 'entrain' | 'focus' | 'music';
+type PlaybackNavigator = Navigator & { audioSession?: { type: string } };
+export const volumeGain = (value: number): number => Math.max(0, Math.min(1, value)) ** 1.35;
+
 export class AudioEngine {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private gain: GainNode | null = null;
   private loading: Promise<void> | null = null;
   private music = new Audio();
-  private mediaSource: MediaElementAudioSourceNode | null = null;
   private modulation: GainNode | null = null;
-  private modulationDepth: GainNode | null = null;
-  private musicUrl: string | null = null;
+  private depth: GainNode | null = null;
+  private shuffle = new ShuffleBag(tracks);
+  private operation = 0;
+  private volume = .65;
+  private rate = 17.5;
   private modulated = false;
+  private active = false;
+  private cancelLoad: (() => void) | null = null;
   mode: Mode | null = null;
+  track: (typeof tracks)[number] | null = null;
+  pending = false;
   onSample: (value: number, time: number) => void = () => {};
   onState: () => void = () => {};
-  get running(): boolean { return this.mode !== null && this.context?.state === 'running'; }
+  onError: (message: string) => void = () => {};
+  get running(): boolean { return this.active && this.context?.state === 'running' && (this.mode !== 'music' || !this.music.paused); }
   get time(): number { return this.context?.currentTime ?? 0; }
   get sampleRate(): number { return this.context?.sampleRate ?? 48000; }
-  configureMusic(url: string | null, modulated: boolean): void {
-    if (url !== this.musicUrl) {
-      this.music.pause();
-      this.musicUrl = url;
-      if (url) { this.music.src = url; this.music.preload = 'none'; this.music.loop = true; }
-      else { this.music.removeAttribute('src'); this.music.load(); }
-    }
-    this.modulated = modulated;
-    if (this.context && this.modulation && this.modulationDepth) {
-      const now = this.context.currentTime;
-      this.modulation.gain.setTargetAtTime(modulated ? .8 : 1, now, .035);
-      this.modulationDepth.gain.setTargetAtTime(modulated ? .2 : 0, now, .035);
-    }
+
+  constructor() {
+    this.music.preload = 'auto';
+    this.music.loop = false;
+    this.music.setAttribute('playsinline', '');
+    this.music.addEventListener('ended', () => { if (this.mode === 'music' && this.active) void this.nextTrack(); });
+    this.music.addEventListener('timeupdate', () => this.updatePosition());
+    this.music.addEventListener('pause', () => { this.updateMediaState(); this.onState(); });
+    this.music.addEventListener('playing', () => { this.updateMediaState(); this.onState(); });
+    this.music.addEventListener('error', () => {
+      if (this.mode === 'music' && this.active) { this.stop(); this.onError('Music was interrupted. Check your connection and try again.'); }
+    });
   }
-  unlock(playMusic = false): Promise<void> {
+
+  private unlock(): Promise<void> {
+    // Use the documented playback category: no microphone or silent-audio workaround.
+    try { const session = (navigator as PlaybackNavigator).audioSession; if (session) session.type = 'playback'; } catch {}
     if (!this.context) {
-      this.context = new AudioContext({ latencyHint: 'interactive' });
-      this.context.onstatechange = () => this.onState();
-      this.mediaSource = this.context.createMediaElementSource(this.music);
-      this.modulation = this.context.createGain();
-      this.modulation.gain.value = this.modulated ? .8 : 1;
-      this.modulationDepth = this.context.createGain();
-      this.modulationDepth.gain.value = this.modulated ? .2 : 0;
-      const oscillator = this.context.createOscillator();
-      oscillator.frequency.value = 16;
-      oscillator.connect(this.modulationDepth).connect(this.modulation.gain);
-      oscillator.start();
-      this.mediaSource.connect(this.modulation);
+      const context = this.context = new AudioContext({ latencyHint: 'playback' });
+      context.onstatechange = () => { this.updateMediaState(); this.onState(); };
+      this.modulation = context.createGain();
+      this.depth = context.createGain();
+      const lfo = context.createOscillator();
+      lfo.frequency.value = 16;
+      lfo.connect(this.depth).connect(this.modulation.gain);
+      lfo.start();
+      context.createMediaElementSource(this.music).connect(this.modulation);
+      this.setModulation(this.modulated);
     }
-    return Promise.all([this.context.resume(), ...(playMusic && this.musicUrl ? [this.music.play()] : [])]).then(() => {});
+    return this.context.resume();
   }
+
   private async prepare(): Promise<void> {
     if (this.node) return;
     if (!this.loading) this.loading = (async () => {
       const context = this.context!;
       await context.audioWorklet.addModule('/audio/instrument-processor.js');
-      this.node = new AudioWorkletNode(context, 'instrument', { outputChannelCount: [2] });
-      this.modulation!.connect(this.node);
+      const node = this.node = new AudioWorkletNode(context, 'instrument', { outputChannelCount: [2] });
+      this.modulation!.connect(node);
       this.gain = context.createGain();
       this.gain.gain.value = 0;
-      this.node.connect(this.gain).connect(context.destination);
-      this.node.port.onmessage = ({ data }: MessageEvent<{ mean: number; time: number }>) => {
-        if (this.mode === 'focus') this.onSample(data.mean, data.time);
+      node.connect(this.gain).connect(context.destination);
+      node.port.onmessage = ({ data }: MessageEvent<{ mean: number; time: number }>) => {
+        if (this.active && this.mode !== 'entrain') this.onSample(data.mean, data.time);
       };
     })().catch(error => { this.loading = null; throw error; });
     await this.loading;
   }
-  async start(mode: Mode, rate: number, level: number): Promise<void> {
-    await this.prepare();
-    const context = this.context!;
-    if (mode === 'focus' && this.musicUrl) await this.music.play();
-    const now = context.currentTime;
-    this.node!.parameters.get('rate')!.setValueAtTime(rate, now);
-    this.node!.parameters.get('mode')!.setValueAtTime(mode === 'entrain' ? 1 : this.musicUrl ? 3 : 2, context.currentTime);
-    this.mode = mode;
-    this.gain!.gain.cancelScheduledValues(now);
-    this.gain!.gain.setValueAtTime(0, now);
-    this.gain!.gain.linearRampToValueAtTime(mode === 'entrain' ? .07 : LEVELS[level]!, now + .18);
+
+  async start(mode: Mode, rate: number, volume: number): Promise<void> {
+    const operation = ++this.operation;
+    this.cancelLoad?.();
+    if (this.mode !== mode) { this.music.pause(); this.active = false; this.silence(); }
+    this.mode = mode; this.rate = rate; this.volume = volume; this.pending = true;
+    try {
+      const unlocked = this.unlock();
+      let media: Promise<void> = Promise.resolve();
+      if (mode === 'music') {
+        if (!this.track) this.selectNext();
+        media = this.playMusic();
+      }
+      this.onState();
+      await Promise.all([unlocked.then(() => this.prepare()), media]);
+      if (operation !== this.operation) return;
+      const now = this.context!.currentTime;
+      this.node!.parameters.get('rate')!.setValueAtTime(this.rate, now);
+      this.node!.parameters.get('mode')!.setValueAtTime(mode === 'entrain' ? 1 : mode === 'focus' ? 2 : 3, now);
+      this.active = true; this.pending = false;
+      this.setVolume(this.volume);
+      this.updateMetadata(); this.updateMediaState(); this.onState();
+    } catch (error) {
+      if (operation !== this.operation) return;
+      this.stop();
+      this.onError(error instanceof Error ? error.message : 'Audio could not start. Try again.');
+    }
   }
-  setLevel(level: number): void {
-    if (this.mode === 'focus' && this.gain && this.context) this.gain.gain.setTargetAtTime(LEVELS[level]!, this.context.currentTime, .035);
+
+  private playMusic(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => { finish(); reject(new Error('Music could not load. Check your connection and try again.')); }, 15000);
+      const finish = (): void => { clearTimeout(timer); if (this.cancelLoad === cancel) this.cancelLoad = null; };
+      const cancel = (): void => { finish(); reject(new DOMException('Playback cancelled', 'AbortError')); };
+      this.cancelLoad = cancel;
+      this.music.play().then(() => { finish(); resolve(); }, error => { finish(); reject(error); });
+    });
   }
-  async stop(): Promise<void> {
-    if (!this.context || !this.node || !this.gain) { this.music.pause(); return; }
+
+  private selectNext(): void {
+    this.track = this.shuffle.next();
+    this.music.src = this.track.url;
+    this.updateMetadata(); this.onState();
+  }
+
+  async nextTrack(): Promise<void> {
+    if (this.mode !== 'music') return;
+    const play = this.active || this.pending;
+    ++this.operation; this.cancelLoad?.(); this.music.pause(); this.silence();
+    this.active = false; this.pending = false;
+    this.selectNext();
+    if (play) await this.start('music', this.rate, this.volume);
+  }
+
+  setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    if (!this.gain || !this.context || !this.active) return;
     const now = this.context.currentTime;
     this.gain.gain.cancelScheduledValues(now);
-    if (this.context.state === 'running' && this.mode) {
-      this.gain.gain.setTargetAtTime(0, now, .025);
-      await new Promise(resolve => setTimeout(resolve, 150));
-    }
-    this.gain.gain.cancelScheduledValues(this.context.currentTime);
-    this.gain.gain.setValueAtTime(0, this.context.currentTime);
-    this.node.parameters.get('mode')!.setValueAtTime(0, this.context.currentTime);
-    this.mode = null;
-    this.music.pause();
+    this.gain.gain.setTargetAtTime(this.mode === 'entrain' ? .07 : volumeGain(this.volume), now, .045);
   }
-  async suspend(): Promise<void> { if (this.context?.state === 'running') await this.context.suspend(); }
+
+  setModulation(enabled: boolean): void {
+    this.modulated = enabled;
+    if (!this.context || !this.modulation || !this.depth) return;
+    const now = this.context.currentTime;
+    this.modulation.gain.setTargetAtTime(enabled ? .8 : 1, now, .04);
+    this.depth.gain.setTargetAtTime(enabled ? .2 : 0, now, .04);
+  }
+
+  private silence(): void {
+    if (!this.context || !this.gain) return;
+    this.gain.gain.cancelScheduledValues(this.context.currentTime);
+    this.gain.gain.setTargetAtTime(0, this.context.currentTime, .015);
+  }
+
+  pause(): void {
+    const operation = ++this.operation;
+    this.cancelLoad?.(); this.music.pause(); this.active = false; this.pending = false; this.silence();
+    // Retain source position and brown-noise state, suspending only after the fade.
+    window.setTimeout(() => { if (operation === this.operation) void this.context?.suspend(); }, 110);
+    this.updateMediaState(); this.onState();
+  }
+
+  stop(): void {
+    this.pause(); this.mode = null;
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'none';
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.setPositionState?.();
+    }
+    this.onState();
+  }
+
+  private updateMetadata(): void {
+    if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !this.mode) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: this.mode === 'music' ? this.track?.title ?? 'Music' : this.mode === 'focus' ? 'Brown noise' : 'Entrain · ' + this.rate + ' Hz',
+      album: 'Entrain', artwork: [{ src: '/icons/liquid-glass-512.png', sizes: '512x512', type: 'image/png' }],
+    });
+    this.updatePosition();
+  }
+
+  private updateMediaState(): void {
+    if ('mediaSession' in navigator && this.mode) navigator.mediaSession.playbackState = this.running ? 'playing' : 'paused';
+  }
+
+  private updatePosition(): void {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+    if (this.mode === 'music' && Number.isFinite(this.music.duration) && this.music.duration > 0) {
+      navigator.mediaSession.setPositionState({ duration: this.music.duration, playbackRate: 1, position: Math.min(this.music.duration, this.music.currentTime) });
+    } else navigator.mediaSession.setPositionState();
+  }
 }

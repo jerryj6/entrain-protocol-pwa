@@ -11,6 +11,13 @@ export const tracks = [
   ['searching', 'Searching', 'yd', 'searching'],
   ['8-bit-lofi', '8-bit Lofi', 'ThePixel', '8-bit-lofi'],
   ['lofi-loop', 'Lofi Hip Hop Loop', 'omfgdude', 'lofi-hip-hop-loop'],
+  ['first-snow', 'First Snow', 'Holizna', 'lo-fi-and-chill-collection'],
+  ['laundry-on-the-wire', 'Laundry on the Wire', 'Holizna', 'lo-fi-and-chill-collection'],
+  ['everything-you-ever-dreamed', 'Everything You Ever Dreamed', 'Holizna', 'lo-fi-and-chill-collection'],
+  ['keeping-cool', 'Keeping Cool', 'Holizna', 'lo-fi-and-chill-collection'],
+  ['snow-drift', 'Snow Drift', 'Holizna', 'lo-fi-and-chill-collection'],
+  ['windows-down', 'Windows Down', 'Holizna', 'lo-fi-and-chill-collection'],
+  ['2-hour-delay', '2 Hour Delay', 'Holizna', 'lo-fi-and-chill-collection'],
 ].map(([id, title, artist, source]) => ({
   id: id!, title: title!, artist: artist!, url: `/music/${id}.mp3`,
   source: `https://opengameart.org/content/${source}`, license: 'CC0 1.0',
