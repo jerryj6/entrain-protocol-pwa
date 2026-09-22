@@ -1,4 +1,13 @@
+import { preparedMusic } from './prepared-music.js';
+
 export const tracks = [
+  ['synthwave-4k', 'Synthwave 4k', 'The Cynic Project', 'calm-ambient-1-synthwave-4k'],
+  ['synthwave-15k', 'Synthwave 15k', 'The Cynic Project', 'calm-ambient-2-synthwave-15k'],
+  ['lifewave-2k', 'Lifewave 2k', 'The Cynic Project', 'calm-ambient-3-lifewave-2k'],
+  ['synthwave-421k', 'Synthwave 421k', 'The Cynic Project', 'calm-relax-1-synthwave-421k'],
+  ['vaporware', 'Vaporware', 'The Cynic Project', 'calm-piano-1-vaporware'],
+  ['mystical-piano', 'Mystical Piano', 'Indieteur', 'mystical-piano'],
+  ['hypnotic-chill', 'Hypnotic Chill', 'The Cynic Project', 'hypnotic-chill-extended-4-minute-mix'],
   ['endless-moons', 'Endless Moons', 'tricksntraps', 'free-surrealdream-music-pack'],
   ['dreaming-of-leaves', 'Dreaming of Leaves', 'tricksntraps', 'free-surrealdream-music-pack'],
   ['mystical-fungi-cave', 'Mystical Fungi Cave', 'tricksntraps', 'free-surrealdream-music-pack'],
@@ -19,7 +28,8 @@ export const tracks = [
   ['windows-down', 'Windows Down', 'Holizna', 'lo-fi-and-chill-collection'],
   ['2-hour-delay', '2 Hour Delay', 'Holizna', 'lo-fi-and-chill-collection'],
 ].map(([id, title, artist, source]) => ({
-  id: id!, title: title!, artist: artist!, url: `/music/${id}.mp3`,
+  id: id!, title: title!, artist: artist!, url: preparedMusic[id!]?.url ?? `/music/${id}.mp3`,
+  grid: preparedMusic[id!],
   source: `https://opengameart.org/content/${source}`, license: 'CC0 1.0',
   licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
 }));
