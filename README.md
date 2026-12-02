@@ -4,6 +4,10 @@
 
 # Entrain
 
+[![Release](https://img.shields.io/github/v/release/jerryj6/entrain-protocol-pwa?style=flat-square&label=Release)](https://github.com/jerryj6/entrain-protocol-pwa/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/jerryj6/entrain-protocol-pwa/build.yml?style=flat-square&label=Build)](https://github.com/jerryj6/entrain-protocol-pwa/actions/workflows/build.yml)
+[![TypeScript](https://img.shields.io/badge/TypeScript-PWA-3178C6?style=flat-square)](https://entrain-protocol.onrender.com/)
+
 An iPhone-first audio PWA: a sawtooth instrument, live brown noise, and a shuffled music library with optional 16 Hz amplitude modulation. Three tabs, a continuous volume control, and a fixed, system-themed liquid-glass interface.
 
 **[Open Entrain on Render](https://entrain-protocol.onrender.com/)** · [Music sources](docs/MUSIC.md) · [Report an issue](https://github.com/jerryj6/entrain-protocol-pwa/issues)
